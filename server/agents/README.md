@@ -15,16 +15,33 @@ Every specialist has a distinct mandate, skill inventory, tool-scope declaration
 
 This is an **expertise target**, not a biography. The underlying model does not literally have five years of human work history. Current agents are distinct prompt-and-skill configurations over model providers; Axon has not fine-tuned a separate neural model per role. The registry weights are orchestration influence values, not model parameters.
 
-## Running locally
+## Running locally at $0 model cost
 
-Set `GROQ_API_KEY`; optionally set `OPENROUTER_API_KEY` for fallback. Override `GROQ_MODEL` or `OPENROUTER_MODEL` if your account uses a different supported model.
+The default registry uses **Ollama on the same computer**; it does not require Groq, OpenRouter, Gemini, or another paid model API. The default model is `qwen3:4b`.
 
-```bash
-npm run agents:run -- "Review the Axon task execution architecture and propose the next safe changes"
-npm run test:agents
-```
+1. Install Ollama from [ollama.com](https://ollama.com), then pull/start the model:
 
-The runner writes results to `.axon/runs/`, which is ignored by Git.
+   ```powershell
+   ollama run qwen3:4b
+   ```
+
+2. In a second PowerShell window, from the Axon repository:
+
+   ```powershell
+   npm run agents:run -- "Review the Axon task execution architecture and propose the next safe changes"
+   ```
+
+3. Copy the run ID from the result. Resume an interrupted run from its saved checkpoint:
+
+   ```powershell
+   npm run agents:resume -- team_1234567890_ab12cd34
+   ```
+
+The default Ollama address is `http://127.0.0.1:11434/api/chat`. Override the model with `$env:OLLAMA_MODEL="your-local-model"`, or the local endpoint with `$env:OLLAMA_BASE_URL="http://127.0.0.1:11434"`. The default specialist concurrency is one model call at a time; set `$env:AXON_MAX_PARALLEL="2"` only when the machine has enough memory and compute.
+
+Every completed leadership or specialist step is atomically saved to `.axon/runs/<run-id>.checkpoint.json`; the final result is written to `.axon/runs/<run-id>.axonwgt.json`. A run resumes completed steps rather than repeating them. A process stopped during an in-flight model call may repeat only that unfinished step.
+
+Run the agent registry/router tests with `npm run test:agents`. The team uses different role prompts and skill boundaries over a locally hosted model; it does not fine-tune 22 separate neural networks.
 
 ## Trust and evaluation
 
@@ -56,4 +73,6 @@ The `toolScopes` values are declarations only; they do not grant runtime permiss
 | `humanlayer/12-factor-agents` | Read as design principles only; license metadata is not asserted, so do not copy implementation. |
 | `punkpeye/awesome-mcp-servers` (MIT) | Discovery index only. Vet each MCP server's license, security, scopes, maintenance, and tenant isolation independently. |
 
-**Initial runtime recommendation:** keep Axon's Vercel/Neon marketplace as the control plane, add durable provider-neutral execution with Cloudflare Agents/Workflows/Queues or a dedicated worker service, and give code-writing agents isolated sandboxes/worktrees. Do not run twenty persistent model loops. Wake specialists on demand, with bounded concurrency, budget limits, and audit receipts.
+**$0-first runtime recommendation:** keep Vercel/Neon as Axon's existing marketplace/control plane, but run the first autonomous agent process locally beside Ollama. The hosted Vercel function cannot reach a user's `127.0.0.1` model server. The local process works only while that computer is awake and Ollama is running; it incurs no per-token API bill, but uses local RAM, storage, CPU/GPU, and electricity. Do not expose Ollama or an OpenClaw gateway directly to the public internet.
+
+For scheduled work, use OpenClaw's local gateway/cron or Windows Task Scheduler to invoke bounded Axon jobs while the computer is awake. The current runner supports checkpoints and manual resume; it does **not yet** install its own always-on scheduler or MCP tool execution. Browser research, GitHub writes, deploys, customer messaging, purchases and other external actions require separately configured, scoped tools and human approval gates before enabling unattended execution.
