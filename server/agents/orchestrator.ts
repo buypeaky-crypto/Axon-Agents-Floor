@@ -7,6 +7,27 @@ import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 
+type LeadershipStep = "intake" | "plan" | "synthesis";
+
+type TeamCheckpoint = {
+  schemaVersion: 1;
+  id: string;
+  input: string;
+  routerDecision: RouterDecision;
+  leadershipSteps: Partial<Record<LeadershipStep, AgentRun>>;
+  specialistRuns: Record<string, AgentRun>;
+  status: "running" | "completed";
+  created_at: string;
+  updated_at: string;
+};
+
+const RUN_DIRECTORY = resolve(process.cwd(), ".axon", "runs");
+const MAX_PARALLEL_SPECIALISTS = Math.min(
+  4,
+  Math.max(1, Number.parseInt(process.env.AXON_MAX_PARALLEL ?? "1", 10) || 1),
+);
+
+
 async function callModel(modelId: string, systemPrompt: string, userPrompt: string): Promise<string> {
   // The local runtime rejects non-loopback endpoints and cloud model tags.
   const config = getLocalOllamaConfig(modelId);
