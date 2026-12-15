@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { agentRegistry, SPECIALIST_COUNT, TEAM_LEADERS } from "./registry.ts";
+import { routeTask } from "./router.ts";
+
+test("registry has 20+ distinct specialists and weights total one", () => {
+  assert.ok(SPECIALIST_COUNT >= 20);
+  assert.equal(Object.keys(agentRegistry).length, 22);
+  const sum = Object.values(agentRegistry).reduce((total, agent) => total + agent.weight, 0);
+  assert.ok(Math.abs(sum - 1) < 0.000001);
+  assert.ok(TEAM_LEADERS.includes("velmbot"));
+  assert.ok(TEAM_LEADERS.includes("project-manager"));
+});
+
+test("all profiles have distinct skills and system prompts", () => {
+  const prompts = new Set<string>();
+  for (const agent of Object.values(agentRegistry)) {
+    assert.ok(agent.skills.length >= 4, agent.id);
+    assert.ok(agent.toolScopes.length > 0, agent.id);
+    assert.ok(agent.systemPrompt.includes("five years"), agent.id);
+    assert.ok(!prompts.has(agent.systemPrompt), agent.id);
+    prompts.add(agent.systemPrompt);
+  }
+});
+
+test("engineering request chooses engineering and QA specialists", () => {
+  const result = routeTask("Review TypeScript API implementation and add regression tests.");
+  assert.ok(result.selectedAgents.includes("code-meridian"));
+  assert.ok(result.selectedAgents.includes("backend-forge"));
+  assert.ok(result.selectedAgents.includes("qa-nadir"));
+});
+
+test("payment requests always include Security Assay", () => {
+  const result = routeTask("Implement checkout and payment webhooks with refunds.");
+  assert.equal(result.isPayTask, true);
+  assert.ok(result.selectedAgents.includes("security-assay"));
+});
+
+test("fan-out is bounded to four specialists and leaders are separate", () => {
+  const result = routeTask("Research competitors, design product, implement frontend/backend, test security, improve SEO and growth, write docs.");
+  assert.ok(result.selectedAgents.length <= 4);
+  assert.ok(!result.selectedAgents.includes("velmbot"));
+  assert.ok(!result.selectedAgents.includes("project-manager"));
+});
+
+test("explicit discipline can force a specialist", () => {
+  const result = routeTask("Plan the rollout.", ["security"]);
+  assert.ok(result.selectedAgents.includes("security-assay"));
+});
