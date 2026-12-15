@@ -20,7 +20,7 @@ export function getLocalOllamaConfig(
     throw new Error("Axon is in local-only mode. Remote and paid model providers are blocked.");
   }
 
-  const configuredBase = (env.AXON_OLLAMA_BASE_URL || "http://127.0.0.1:11434").trim();
+  const configuredBase = (env.AXON_OLLAMA_BASE_URL || env.OLLAMA_BASE_URL || "http://127.0.0.1:11434").trim();
   let base: URL;
   try {
     base = new URL(configuredBase);
@@ -40,7 +40,7 @@ export function getLocalOllamaConfig(
   }
 
   const routeModel = modelRoute.slice(separator + 1).trim();
-  const model = (env.AXON_OLLAMA_MODEL || routeModel || "qwen3:4b").trim();
+  const model = (env.AXON_OLLAMA_MODEL || env.OLLAMA_MODEL || routeModel || "qwen3:4b").trim();
   if (
     !model ||
     /^(https?:|ollama\.com)/i.test(model) ||

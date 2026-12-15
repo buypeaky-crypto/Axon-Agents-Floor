@@ -95,13 +95,30 @@ function queueScheduledTasks() {
 
   if (changed) writeJsonAtomic(SCHEDULE_STATE, state);
 }
+function findResumableRunId(taskText) {
+  const runDirectory = join(AXON, "runs");
+  if (!existsSync(runDirectory)) return undefined;
+  const matches = [];
+  for (const name of readdirSync(runDirectory)) {
+    if (!name.endsWith(".checkpoint.json")) continue;
+    const checkpoint = readJson(join(runDirectory, name), null);
+    if (checkpoint?.status === "running" && checkpoint.input === taskText && typeof checkpoint.id === "string") {
+      matches.push(checkpoint);
+    }
+  }
+  matches.sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+  return matches[0]?.id;
+}
+
 function runTask(task) {
   return new Promise((resolvePromise) => {
-    const child = spawn(process.execPath, [
+    const resumeRunId = findResumableRunId(task.task);
+    const childArgs = [
       "--experimental-strip-types",
       join(ROOT, "server", "agents", "orchestrator.ts"),
-      task.task,
-    ], {
+      ...(resumeRunId ? ["--resume", resumeRunId] : [task.task]),
+    ];
+    const child = spawn(process.execPath, childArgs, {
       cwd: ROOT,
       windowsHide: true,
       env: {

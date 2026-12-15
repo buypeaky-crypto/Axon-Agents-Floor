@@ -4,139 +4,55 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
 import { routeTask } from "./router.ts";
+import { getLocalOllamaConfig } from "./local-runtime.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 
-type Provider = "groq" | "openrouter" | "ollama";
-
-type ProviderConfig = {
-  provider: Provider;
-  model: string;
-  url: string;
-  key?: string;
-};
-
-type LeadershipStep = "intake" | "plan" | "synthesis";
-
-type TeamCheckpoint = {
-  schemaVersion: 1;
-  id: string;
-  input: string;
-  routerDecision: RouterDecision;
-  leadershipSteps: Partial<Record<LeadershipStep, AgentRun>>;
-  specialistRuns: Record<string, AgentRun>;
-  status: "running" | "completed";
-  created_at: string;
-  updated_at: string;
-};
-
-const RUN_DIRECTORY = resolve(process.cwd(), ".axon", "runs");
-const MAX_PARALLEL_SPECIALISTS = Math.min(
-  4,
-  Math.max(1, Number.parseInt(process.env.AXON_MAX_PARALLEL ?? "1", 10) || 1),
-);
-
-function getProviderConfig(modelId: string): ProviderConfig {
-  const separator = modelId.indexOf(":");
-  if (separator < 1) throw new Error(`Invalid model route: ${modelId}`);
-  const provider = modelId.slice(0, separator) as Provider;
-  const model = modelId.slice(separator + 1);
-
-  if (provider === "ollama") {
-    const configuredBase = process.env.OLLAMA_BASE_URL?.trim() || "http://127.0.0.1:11434";
-    const base = configuredBase.replace(/\/$/, "");
-    const url = base.endsWith("/api/chat") ? base : `${base}/api/chat`;
-    return {
-      provider,
-      model: process.env.OLLAMA_MODEL?.trim() || model,
-      url,
-    };
-  }
-
-  if (provider === "groq") {
-    const key = process.env.GROQ_API_KEY?.trim();
-    if (!key) throw new Error("GROQ_API_KEY is not configured.");
-    return {
-      provider,
-      model: process.env.GROQ_MODEL?.trim() || model,
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      key,
-    };
-  }
-
-  if (provider === "openrouter") {
-    const key = process.env.OPENROUTER_API_KEY?.trim();
-    if (!key) throw new Error("OPENROUTER_API_KEY is not configured.");
-    return {
-      provider,
-      model: process.env.OPENROUTER_MODEL?.trim() || model,
-      url: "https://openrouter.ai/api/v1/chat/completions",
-      key,
-    };
-  }
-
-  throw new Error(`Unsupported provider: ${provider}`);
-}
-
 async function callModel(modelId: string, systemPrompt: string, userPrompt: string): Promise<string> {
-  const config = getProviderConfig(modelId);
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (config.key) headers.Authorization = `Bearer ${config.key}`;
-  if (config.provider === "openrouter") {
-    headers["HTTP-Referer"] = "https://agentsfloor.grok.me";
-    headers["X-Title"] = "Axon local-first specialist runtime";
+  // The local runtime rejects non-loopback endpoints and cloud model tags.
+  const config = getLocalOllamaConfig(modelId);
+
+  // Verify that the model is installed locally before sending any inference request.
+  const tagsResponse = await fetch(config.tagsUrl, {
+    method: "GET",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!tagsResponse.ok) {
+    throw new Error(`Local Ollama is unavailable (HTTP ${tagsResponse.status}). Start Ollama and pull the selected model.`);
+  }
+  const tagsPayload = await tagsResponse.json() as { models?: { name?: string; model?: string }[] };
+  const installedModels = (tagsPayload.models ?? []).flatMap((item) => [item.name, item.model]).filter(Boolean);
+  if (!installedModels.includes(config.model)) {
+    throw new Error(`Model "${config.model}" is not installed locally. Run: ollama pull ${config.model}`);
   }
 
   const timeoutMs = Math.min(
     300_000,
-    Math.max(15_000, Number.parseInt(process.env.AXON_MODEL_TIMEOUT_MS ?? "120000", 10) || 120_000),
+    Math.max(15_000, Number.parseInt(process.env.AXON_MODEL_TIMEOUT_MS ?? "180000", 10) || 180_000),
   );
-  const body =
-    config.provider === "ollama"
-      ? {
-          model: config.model,
-          stream: false,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          options: { temperature: 0.2, num_predict: 1400 },
-        }
-      : {
-          model: config.model,
-          temperature: 0.2,
-          max_tokens: 1400,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-        };
-
-  const response = await fetch(config.url, {
+  const response = await fetch(config.chatCompletionsUrl, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(timeoutMs),
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      model: config.model,
+      temperature: 0.2,
+      max_tokens: 1400,
+      stream: false,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
   });
   const responseText = await response.text();
-  if (!response.ok) {
-    throw new Error(`${config.provider} returned HTTP ${response.status}: ${responseText.slice(0, 240)}`);
-  }
+  if (!response.ok) throw new Error(`Local Ollama returned HTTP ${response.status}: ${responseText.slice(0, 240)}`);
 
-  let payload: {
-    message?: { content?: string | null };
-    choices?: { message?: { content?: string | null } }[];
-  };
-  try {
-    payload = JSON.parse(responseText) as typeof payload;
-  } catch {
-    throw new Error(`${config.provider} returned a non-JSON response.`);
-  }
+  let payload: { choices?: { message?: { content?: string | null } }[] };
+  try { payload = JSON.parse(responseText) as typeof payload; }
+  catch { throw new Error("Local Ollama returned a non-JSON response."); }
 
-  const answer =
-    config.provider === "ollama"
-      ? payload.message?.content?.trim()
-      : payload.choices?.[0]?.message?.content?.trim();
-  if (!answer) throw new Error(`${config.provider} returned an empty answer.`);
+  const answer = payload.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error("Local Ollama returned an empty answer.");
   return answer;
 }
 
