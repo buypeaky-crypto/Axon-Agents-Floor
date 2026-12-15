@@ -1,5 +1,7 @@
 # Axon weighted specialist team
 
+The broader free/local repository adoption plan is in [docs/free-local-agent-stack.md](../../docs/free-local-agent-stack.md). It distinguishes code licensing from model/compute costs and records which tools are adopted now versus deferred.
+
 The leadership chain is fixed:
 
 1. **VelmBot — Chief of Staff** frames outcomes, risks, urgency, and company priorities.
