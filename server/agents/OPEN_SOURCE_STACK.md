@@ -43,6 +43,10 @@ Optional recurring schedules go in `.axon/schedules.json` as an array:
 
 The daemon stores queue state and outputs under `.axon/`. A failed task goes to `.axon/failed/`; retry it deliberately by moving its JSON back to `.axon/inbox/`. It recovers tasks interrupted in `.axon/processing/` after a restart. It does not run arbitrary shell commands, send messages, spend money, change production, or call remote model APIs.
 
+## Current implementation status
+
+The current local worker does **not** import LangGraph.js, the MCP SDK, Graphiti, Langfuse, or Qdrant. Its checkpoint implementation is a small atomic JSON journal under `.axon/runs/`; its browser collector uses the Playwright library directly rather than starting a Playwright MCP server; and its source history is a local JSON version log, not a temporal knowledge graph. Tool-scope labels are descriptive declarations, not a general permission-enforced MCP registry. Promptfoo cases are present, but the independent evaluation suite has not yet been executed in this environment, so agent quality remains unverified. These distinctions prevent an architecture plan from being mistaken for shipped integrations.
+
 ## Architecture decisions by layer
 
 | Layer | Repository / project | Axon decision | Why / constraint |
@@ -70,7 +74,7 @@ The daemon stores queue state and outputs under `.axon/`. A failed task goes to 
 
 ## How the seven-layer research loop maps to Axon
 
-1. **Checkpoint** each task/step with a stable run ID and an idempotent step key (LangGraph.js or an equivalent DB checkpoint table).
+1. **Checkpoint** each task/step with a stable run ID and an idempotent step key. The current local JSON journal supports restart/resume; LangGraph.js is the preferred next graph/checkpointer layer when Axon moves task state into its existing Postgres store.
 2. **Expose tools** through an allowlisted MCP registry with explicit read/write scopes, timeouts and audit receipts.
 3. **Browse** public research pages with Playwright in a local isolated browser context; capture source URL, retrieved time and extracted evidence.
 4. **Remember** claims with provenance and valid-time history; never overwrite a prior observation without retaining the previous value.

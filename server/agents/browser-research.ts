@@ -54,6 +54,12 @@ function isPublicIpv6(address: string): boolean {
   return firstSegment >= 0x2000 && firstSegment <= 0x3fff && !value.startsWith("2001:db8:");
 }
 
+export function isAllowedResearchMethod(method: string): boolean {
+  // Research extraction is a GET-only operation. Block form submissions,
+  // writes, preflights and other non-GET requests from untrusted pages.
+  return method.trim().toUpperCase() === "GET";
+}
+
 export function isObviouslyUnsafeResearchUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
@@ -194,7 +200,7 @@ export async function collectPublicPageContext(input: string): Promise<string> {
   try {
     browser = await chromium.launch({
       headless: true,
-      args: ["--disable-dev-shm-usage", "--no-sandbox"],
+      args: ["--disable-dev-shm-usage"],
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -220,10 +226,17 @@ export async function collectPublicPageContext(input: string): Promise<string> {
         ignoreHTTPSErrors: false,
       });
       try {
+        // Do not allow page scripts to open arbitrary WebSocket connections.
+        await context.routeWebSocket("**/*", async (socket) => {
+          await socket.close({ code: 1008, reason: "WebSocket access is disabled for Axon research" });
+        });
+
         const page = await context.newPage();
         await page.route("**/*", async (route) => {
-          const target = route.request().url();
+          const request = route.request();
+          const target = request.url();
           if (target === "about:blank") return route.continue();
+          if (!isAllowedResearchMethod(request.method())) return route.abort("blockedbyclient");
           if (await isPublicResearchUrl(target)) return route.continue();
           return route.abort("blockedbyclient");
         });

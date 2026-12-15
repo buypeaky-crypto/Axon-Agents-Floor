@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractResearchUrls, isObviouslyUnsafeResearchUrl } from "./browser-research.ts";
+import { extractResearchUrls, isAllowedResearchMethod, isObviouslyUnsafeResearchUrl } from "./browser-research.ts";
 
 test("research URL extraction is bounded and deduplicated", () => {
   const urls = extractResearchUrls("Compare https://example.com/pricing, https://example.com/pricing and https://example.org/plans.");
@@ -22,4 +22,15 @@ test("source page content hashes detect material changes", async () => {
   const { hashSourceContent } = await import("./browser-research.ts");
   assert.equal(hashSourceContent("Pricing", "Starter $10"), hashSourceContent("Pricing", "Starter $10"));
   assert.notEqual(hashSourceContent("Pricing", "Starter $10"), hashSourceContent("Pricing", "Starter $12"));
+});
+
+
+test("research browser only permits safe GET navigation and blocks write methods", () => {
+  assert.equal(isAllowedResearchMethod("GET"), true);
+  assert.equal(isAllowedResearchMethod("get"), true);
+  assert.equal(isAllowedResearchMethod("HEAD"), false);
+  assert.equal(isAllowedResearchMethod("POST"), false);
+  assert.equal(isAllowedResearchMethod("PUT"), false);
+  assert.equal(isAllowedResearchMethod("DELETE"), false);
+  assert.equal(isAllowedResearchMethod("OPTIONS"), false);
 });
