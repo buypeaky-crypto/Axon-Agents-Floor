@@ -21,7 +21,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
-    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts"
+    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts",
+    "agents:daemon": "node scripts/agents-daemon.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
