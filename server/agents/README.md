@@ -14,6 +14,18 @@ npm run agents:run -- "Review Axon's architecture and list its three biggest ris
 
 The default model is `qwen3:4b`. Override it with `$env:AXON_OLLAMA_MODEL="your-installed-local-model"`; override the loopback address with `$env:AXON_OLLAMA_BASE_URL="http://127.0.0.1:11434"`. The host computer must remain powered on, awake, connected, and running Ollama for overnight work.
 
+## Local public-page research
+
+Install the free local Chromium browser once:
+
+```powershell
+npx playwright install chromium
+```
+
+When a task contains explicit public HTTP(S) URLs, Axon opens up to three pages in a fresh headless browser context and extracts title, final URL, retrieval time and a bounded text excerpt. It blocks localhost, IP-literal, private/reserved DNS destinations and unsafe redirects/subresources. It does not use personal browser profiles, stored cookies, forms, clicks, logins, or arbitrary browser commands. It does not invent URLs or automatically search the web.
+
+Extracted source text is saved inside the task checkpoint so a resumed run does not fetch the same pages again. If Chromium is unavailable or a site blocks extraction, the model is told that browsing was unavailable and must not claim it completed research.
+
 ## Checkpoint and resume
 
 Every completed leadership or specialist step is atomically saved to `.axon/runs/<run-id>.checkpoint.json`. The final output is `.axon/runs/<run-id>.axonwgt.json`. If a run is interrupted, resume it with:
@@ -22,7 +34,7 @@ Every completed leadership or specialist step is atomically saved to `.axon/runs
 npm run agents:resume -- team_1234567890_ab12cd34
 ```
 
-Completed steps are reused; only unfinished/failed steps are retried. A model call that was interrupted before its result was saved may be repeated.
+Completed steps are reused; only unfinished/failed steps are retried. A model call interrupted before its result is saved may be repeated.
 
 ## Autonomous local daemon
 
@@ -37,7 +49,7 @@ A task file looks like:
 ```json
 {
   "id": "nightly-competitor-research",
-  "task": "Compare these public competitor pricing pages. Capture plan names, amounts, currencies, billing intervals, source URLs and retrieval time. Flag unavailable details rather than guessing.",
+  "task": "Research these public competitor pricing pages: https://example.com/pricing and https://example.org/plans. Capture plan names, amounts, currencies, billing intervals, source URLs and retrieval time. Flag unavailable details rather than guessing.",
   "disciplines": ["research", "qa"]
 }
 ```
@@ -52,8 +64,8 @@ Registry weights sum to 1.0 and influence specialist routing. They are not neura
 
 ## Safety and evaluation
 
-- Registry tool scopes are declarations only; this version does not grant broad tool access or execute arbitrary shell commands.
-- No browser actions, emails, payments, deployments or production writes are performed by the local runner.
+- Registry tool scopes are declarations only; this version exposes only the bounded, read-only supplied-URL browser collector.
+- No shell commands, emails, payments, deployments or production writes are performed by the local runner.
 - A successful model response is not proof of correctness. Evaluation remains `not-run` until independent benchmark cases actually execute.
 - Keep all `.axon/` data local. The directory contains private tasks, checkpoints, research results and outputs.
 - For adoption decisions and the wider free/open-source architecture, see [OPEN_SOURCE_STACK.md](./OPEN_SOURCE_STACK.md).

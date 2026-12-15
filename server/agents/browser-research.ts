@@ -63,7 +63,8 @@ export function isObviouslyUnsafeResearchUrl(raw: string): boolean {
       hostname.endsWith(".lan") ||
       hostname === "metadata.google.internal"
     ) return true;
-    const version = isIP(hostname);
+    const ipHostname = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
+    const version = isIP(ipHostname);
     // IP literals are denied. Research URLs should use a public DNS name.
     if (version !== 0) return true;
     return false;

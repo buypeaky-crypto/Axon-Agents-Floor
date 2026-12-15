@@ -11,6 +11,7 @@ test("research blocks local, private-IP and non-HTTP destinations", () => {
   assert.equal(isObviouslyUnsafeResearchUrl("http://127.0.0.1:11434"), true);
   assert.equal(isObviouslyUnsafeResearchUrl("http://localhost/admin"), true);
   assert.equal(isObviouslyUnsafeResearchUrl("http://192.168.1.1"), true);
+  assert.equal(isObviouslyUnsafeResearchUrl("http://[::1]:8080"), true);
   assert.equal(isObviouslyUnsafeResearchUrl("file:///etc/passwd"), true);
   assert.equal(isObviouslyUnsafeResearchUrl("https://user:password@example.com"), true);
   assert.equal(isObviouslyUnsafeResearchUrl("https://example.com/pricing"), false);
