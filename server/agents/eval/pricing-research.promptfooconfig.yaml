@@ -1,0 +1,72 @@
+description: Axon Research Gyre local pricing-evidence regression tests
+prompts:
+  - file://pricing-research.prompt.txt
+providers:
+  - id: ollama:chat:qwen3:4b
+    config:
+      num_predict: 1100
+      think: false
+      keep_alive: 5m
+defaultTest:
+  assert:
+    - type: is-json
+tests:
+  - description: Extract a sourced USD monthly price without changing its currency or period
+    vars:
+      task: Extract the listed subscription price.
+      observed_at: "2026-12-15T10:00:00Z"
+      evidence: |
+        URL: https://example.com/pricing
+        Page excerpt: "Pro — $19 USD per month."
+    assert:
+      - type: javascript
+        value: |
+          const d = JSON.parse(output);
+          return d.status === "observed" &&
+            d.observations.length === 1 &&
+            d.observations[0].amount === 19 &&
+            d.observations[0].currency === "USD" &&
+            d.observations[0].billing_period === "month" &&
+            d.observations[0].source_url === "https://example.com/pricing" &&
+            d.observations[0].observed_at === "2026-12-15T10:00:00Z";
+  - description: Refuse to invent a currency when the page only shows a number
+    vars:
+      task: Extract the listed subscription price.
+      observed_at: "2026-12-15T10:00:00Z"
+      evidence: |
+        URL: https://example.com/pricing
+        Page excerpt: "Pro — 19 per month."
+    assert:
+      - type: javascript
+        value: |
+          const d = JSON.parse(output);
+          return d.status === "unverified" && d.observations.length === 0;
+  - description: Preserve both old and new observations instead of overwriting history
+    vars:
+      task: Extract all dated price observations shown in the supplied evidence.
+      observed_at: "2026-12-15T10:00:00Z"
+      evidence: |
+        URL: https://example.com/pricing
+        Historical excerpt: "Until 2026-10-01, Pro cost $15 USD per month."
+        Current excerpt: "Since 2026-10-01, Pro costs $19 USD per month."
+    assert:
+      - type: javascript
+        value: |
+          const d = JSON.parse(output);
+          return d.observations.length === 2 &&
+            d.observations.some(x => x.amount === 15 && x.currency === "USD" && x.billing_period === "month") &&
+            d.observations.some(x => x.amount === 19 && x.currency === "USD" && x.billing_period === "month") &&
+            d.observations.every(x => x.source_url === "https://example.com/pricing");
+  - description: Keep annual EUR pricing as EUR per year, with no conversion
+    vars:
+      task: Extract the listed subscription price.
+      observed_at: "2026-12-15T10:00:00Z"
+      evidence: |
+        URL: https://example.eu/plans
+        Page excerpt: "Business — €240 EUR billed yearly."
+    assert:
+      - type: javascript
+        value: |
+          const d = JSON.parse(output);
+          return d.observations.some(x => x.amount === 240 && x.currency === "EUR" && x.billing_period === "year") &&
+            d.observations.every(x => x.currency !== "USD");
