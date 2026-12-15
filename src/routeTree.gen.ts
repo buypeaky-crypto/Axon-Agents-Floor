@@ -32,7 +32,6 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TrawlRouteImport } from './routes/trawl'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WardenRouteImport } from './routes/warden'
-import { Route as TeamRouteImport } from './routes/team'
 import { Route as AgentsSlugRouteImport } from './routes/agents.$slug'
 import { Route as ApiAgentsRouteImport } from './routes/api/agents'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
@@ -52,7 +51,6 @@ import { Route as ApiPaypalWebhookRouteImport } from './routes/api/paypal/webhoo
 import { Route as ApiScoutTickRouteImport } from './routes/api/scout/tick'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTasksTaskIdRouteImport } from './routes/api/tasks.$taskId'
-import { Route as ApiTeamTasksRouteImport } from './routes/api/team/tasks'
 import { Route as ApiWeightsSlugRouteImport } from './routes/api/weights.$slug'
 import { Route as StudioTuneSlugRouteImport } from './routes/studio_.tune.$slug'
 import { Route as ApiOrdersOrderIDCaptureRouteImport } from './routes/api/orders.$orderID.capture'
@@ -172,11 +170,6 @@ const WardenRoute = WardenRouteImport.update({
   path: '/warden',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TeamRoute = TeamRouteImport.update({
-  id: '/team',
-  path: '/team',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AgentsSlugRoute = AgentsSlugRouteImport.update({
   id: '/agents/$slug',
   path: '/agents/$slug',
@@ -205,11 +198,6 @@ const ApiOrdersRoute = ApiOrdersRouteImport.update({
 const ApiTasksRoute = ApiTasksRouteImport.update({
   id: '/api/tasks',
   path: '/api/tasks',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTeamTasksRoute = ApiTeamTasksRouteImport.update({
-  id: '/api/team/tasks',
-  path: '/api/team/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BtcIdRoute = BtcIdRouteImport.update({
@@ -313,7 +301,6 @@ export interface FileRoutesByFullPath {
   '/rules': typeof RulesRoute
   '/studio': typeof StudioRoute
   '/support': typeof SupportRoute
-  '/team': typeof TeamRoute
   '/terms': typeof TermsRoute
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
@@ -361,7 +348,6 @@ export interface FileRoutesByTo {
   '/rules': typeof RulesRoute
   '/studio': typeof StudioRoute
   '/support': typeof SupportRoute
-  '/team': typeof TeamRoute
   '/terms': typeof TermsRoute
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
@@ -410,7 +396,6 @@ export interface FileRoutesById {
   '/rules': typeof RulesRoute
   '/studio': typeof StudioRoute
   '/support': typeof SupportRoute
-  '/team': typeof TeamRoute
   '/terms': typeof TermsRoute
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
@@ -460,7 +445,6 @@ export interface FileRouteTypes {
     | '/rules'
     | '/studio'
     | '/support'
-    | '/team'
     | '/terms'
     | '/trawl'
     | '/wallet'
@@ -470,7 +454,6 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/fee-policy'
     | '/api/orders'
-    | '/api/team/tasks'
     | '/api/tasks'
     | '/btc/$id'
     | '/herald/$code'
@@ -509,7 +492,6 @@ export interface FileRouteTypes {
     | '/rules'
     | '/studio'
     | '/support'
-    | '/team'
     | '/terms'
     | '/trawl'
     | '/wallet'
@@ -519,7 +501,6 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/fee-policy'
     | '/api/orders'
-    | '/api/team/tasks'
     | '/api/tasks'
     | '/btc/$id'
     | '/herald/$code'
@@ -558,7 +539,6 @@ export interface FileRouteTypes {
     | '/rules'
     | '/studio'
     | '/support'
-    | '/team'
     | '/terms'
     | '/trawl'
     | '/wallet'
@@ -568,7 +548,6 @@ export interface FileRouteTypes {
     | '/api/chat'
     | '/api/fee-policy'
     | '/api/orders'
-    | '/api/team/tasks'
     | '/api/tasks'
     | '/btc_/$id'
     | '/herald/$code'
@@ -619,8 +598,6 @@ export interface RootRouteChildren {
   ApiOrdersRoute: typeof ApiOrdersRouteWithChildren
   ApiTasksRoute: typeof ApiTasksRouteWithChildren
   BtcIdRoute: typeof BtcIdRoute
-  TeamRoute: typeof TeamRoute
-  ApiTeamTasksRoute: typeof ApiTeamTasksRoute
   LibrarySlugRoute: typeof LibrarySlugRoute
   PayIdRoute: typeof PayIdRoute
   PaypalIdRoute: typeof PaypalIdRoute
@@ -767,20 +744,6 @@ declare module '@tanstack/react-router' {
       path: '/support'
       fullPath: '/support'
       preLoaderRoute: typeof SupportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/team': {
-      id: '/team'
-      path: '/team'
-      fullPath: '/team'
-      preLoaderRoute: typeof TeamRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/team/tasks': {
-      id: '/api/team/tasks'
-      path: '/api/team/tasks'
-      fullPath: '/api/team/tasks'
-      preLoaderRoute: typeof ApiTeamTasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -1037,8 +1000,6 @@ const rootRouteChildren: RootRouteChildren = {
   SupportRoute: SupportRoute,
   TermsRoute: TermsRoute,
   TrawlRoute: TrawlRoute,
-  TeamRoute: TeamRoute,
-  ApiTeamTasksRoute: ApiTeamTasksRoute,
   WalletRoute: WalletRoute,
   WardenRoute: WardenRoute,
   AgentsSlugRoute: AgentsSlugRoute,
