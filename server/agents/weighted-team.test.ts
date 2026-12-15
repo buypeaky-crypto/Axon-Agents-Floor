@@ -47,3 +47,16 @@ test("explicit discipline can force a specialist", () => {
   const result = routeTask("Plan the rollout.", ["security"]);
   assert.ok(result.selectedAgents.includes("security-assay"));
 });
+
+
+test("zero-cost runner is restricted to local Ollama and rejects cloud providers", async () => {
+  const { getLocalOllamaConfig } = await import("./local-runtime.ts");
+  const local = getLocalOllamaConfig("ollama:qwen3:4b", {});
+  assert.equal(local.model, "qwen3:4b");
+  assert.equal(local.chatCompletionsUrl, "http://127.0.0.1:11434/v1/chat/completions");
+  assert.throws(() => getLocalOllamaConfig("groq:some-model", {}), /local-only mode/);
+  assert.throws(() => getLocalOllamaConfig("ollama:qwen3:4b", {
+    AXON_OLLAMA_BASE_URL: "https://api.example.com",
+  }), /loopback/);
+  assert.throws(() => getLocalOllamaConfig("ollama:cloud-model", {}), /cloud model/);
+});

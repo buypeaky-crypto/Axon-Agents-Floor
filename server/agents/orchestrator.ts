@@ -4,49 +4,51 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
 import { routeTask } from "./router.ts";
+import { getLocalOllamaConfig } from "./local-runtime.ts";
 import type { AgentCard, AgentRun, WeightedMergeResult } from "./types.ts";
 
-type Provider = "groq" | "openrouter";
-
-function getProviderConfig(modelId: string) {
-  const separator = modelId.indexOf(":");
-  if (separator < 1) throw new Error(`Invalid model route: ${modelId}`);
-  const provider = modelId.slice(0, separator) as Provider;
-  const model = modelId.slice(separator + 1);
-  if (provider === "groq") {
-    const key = process.env.GROQ_API_KEY?.trim();
-    if (!key) throw new Error("GROQ_API_KEY is not configured.");
-    return { provider, model: process.env.GROQ_MODEL?.trim() || model, url:"https://api.groq.com/openai/v1/chat/completions", key };
-  }
-  if (provider === "openrouter") {
-    const key = process.env.OPENROUTER_API_KEY?.trim();
-    if (!key) throw new Error("OPENROUTER_API_KEY is not configured.");
-    return { provider, model: process.env.OPENROUTER_MODEL?.trim() || model, url:"https://openrouter.ai/api/v1/chat/completions", key };
-  }
-  throw new Error(`Unsupported provider: ${provider}`);
-}
-
 async function callModel(modelId: string, systemPrompt: string, userPrompt: string): Promise<string> {
-  const config = getProviderConfig(modelId);
-  const headers: Record<string,string> = { Authorization:`Bearer ${config.key}`, "Content-Type":"application/json" };
-  if (config.provider === "openrouter") {
-    headers["HTTP-Referer"] = "https://agentsfloor.grok.me";
-    headers["X-Title"] = "Axon specialist runtime";
+  const config = getLocalOllamaConfig(modelId);
+
+  // Confirm the model exists in this local Ollama instance. A tag alone is
+  // not enough: this prevents accidentally routing to a cloud-only model.
+  const tagsResponse = await fetch(config.tagsUrl, {
+    method: "GET",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!tagsResponse.ok) {
+    throw new Error(`Local Ollama is unavailable (HTTP ${tagsResponse.status}). Start Ollama and pull the selected model.`);
   }
-  const response = await fetch(config.url, {
-    method:"POST", headers, signal:AbortSignal.timeout(45_000),
-    body:JSON.stringify({
-      model:config.model, temperature:0.2, max_tokens:1400,
-      messages:[{role:"system",content:systemPrompt},{role:"user",content:userPrompt}]
-    })
+  const tagsPayload = await tagsResponse.json() as { models?: { name?: string; model?: string }[] };
+  const installedModels = (tagsPayload.models ?? []).flatMap((item) => [item.name, item.model]).filter(Boolean);
+  if (!installedModels.includes(config.model)) {
+    throw new Error(`Model "${config.model}" is not installed locally. Run: ollama pull ${config.model}`);
+  }
+
+  const response = await fetch(config.chatCompletionsUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(180_000),
+    body: JSON.stringify({
+      model: config.model,
+      temperature: 0.2,
+      max_tokens: 1400,
+      stream: false,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
   });
   const body = await response.text();
-  if (!response.ok) throw new Error(`${config.provider} returned HTTP ${response.status}: ${body.slice(0,240)}`);
+  if (!response.ok) throw new Error(`Local Ollama returned HTTP ${response.status}: ${body.slice(0, 240)}`);
+
   let payload: { choices?: { message?: { content?: string | null } }[] };
   try { payload = JSON.parse(body) as typeof payload; }
-  catch { throw new Error(`${config.provider} returned a non-JSON response.`); }
+  catch { throw new Error("Local Ollama returned a non-JSON response."); }
+
   const answer = payload.choices?.[0]?.message?.content?.trim();
-  if (!answer) throw new Error(`${config.provider} returned an empty answer.`);
+  if (!answer) throw new Error("Local Ollama returned an empty answer.");
   return answer;
 }
 
@@ -94,10 +96,14 @@ export async function runWeightedOrchestrator(input: string, explicit?: string[]
   if (plan.status !== "completed") throw new Error(`Project Manager planning failed: ${plan.error}`);
 
   const context = ["CHIEF OF STAFF BRIEF:",intake.contribution ?? "","PROJECT PLAN:",plan.contribution ?? ""].join("\n\n");
-  const specialistRuns = await Promise.all(routerDecision.selectedAgents.map((id) =>
-    runAgent(agentRegistry[id], task, context,
-      `Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.`)
-  ));
+  const specialistRuns: AgentRun[] = [];
+  // Run one local inference at a time so modest hardware is not overloaded.
+  for (const id of routerDecision.selectedAgents) {
+    specialistRuns.push(await runAgent(
+      agentRegistry[id], task, context,
+      `Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.`
+    ));
+  }
 
   const report = specialistRuns.map((run) =>
     [`SPECIALIST: ${run.name} (${run.agentId}; weight ${run.weight.toFixed(2)}; ${run.status})`,
@@ -132,7 +138,8 @@ export async function runWeightedOrchestrator(input: string, explicit?: string[]
 
 if (process.argv[1]?.replaceAll("\\","/").endsWith("/orchestrator.ts")) {
   const task = process.argv.slice(2).join(" ") || "Prepare a launch plan for the Velm Motions AI services platform.";
-  runWeightedOrchestrator(task)
+  const explicit = process.env.AXON_EXPLICIT_DISCIPLINES?.split(",").map((value) => value.trim()).filter(Boolean);
+  runWeightedOrchestrator(task, explicit)
     .then((result)=>process.stdout.write(`${JSON.stringify(result,null,2)}\n`))
     .catch((error)=>{process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);process.exitCode=1;});
 }

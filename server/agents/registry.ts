@@ -10,10 +10,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Executive coordination, decision framing, risk triage, and cross-team synthesis.",
     "skills": [
@@ -39,10 +37,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Turns approved objectives into scoped plans, work packages, dependencies, and acceptance gates.",
     "skills": [
@@ -68,10 +64,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Evidence-led research, source quality, counter-evidence, and decision-ready briefs.",
     "skills": [
@@ -97,10 +91,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Product discovery, user outcomes, opportunity sizing, roadmap trade-offs, and KPI design.",
     "skills": [
@@ -125,10 +117,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "System design, implementation planning, code review, maintainability, and safe migrations.",
     "skills": [
@@ -154,10 +144,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Accessible, responsive interfaces with reliable state, performance, and design consistency.",
     "skills": [
@@ -183,10 +171,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Secure APIs, data contracts, queues, idempotency, persistence, and integrations.",
     "skills": [
@@ -212,10 +198,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Finds failure modes and turns requirements into reproducible tests and release gates.",
     "skills": [
@@ -241,10 +225,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Threat modeling, auth boundaries, secure defaults, dependency risk, and abuse-case review.",
     "skills": [
@@ -270,10 +252,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Data modeling, migrations, query design, pipeline reliability, and data-quality controls.",
     "skills": [
@@ -299,10 +279,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Production reliability, observability, deployment safety, incident response, and rollback planning.",
     "skills": [
@@ -328,10 +306,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "User journeys, usability evidence, interaction models, accessibility, and friction reduction.",
     "skills": [
@@ -356,10 +332,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Distinctive visual direction, brand systems, campaign concepts, and creative quality control.",
     "skills": [
@@ -384,10 +358,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Editorial strategy, useful long-form content, narrative structure, and conversion copy.",
     "skills": [
@@ -412,10 +384,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Technical SEO, search intent, structured data, answer-engine readiness, and content architecture.",
     "skills": [
@@ -441,10 +411,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Experiment design, acquisition funnels, channel measurement, retention loops, and CAC discipline.",
     "skills": [
@@ -469,10 +437,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "ICP qualification, value hypotheses, prospect research, discovery, and ethical outbound strategy.",
     "skills": [
@@ -498,10 +464,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Customer issue diagnosis, accurate support, knowledge-base quality, and escalation discipline.",
     "skills": [
@@ -526,10 +490,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Process design, operating cadence, handoffs, risk registers, and measurable execution.",
     "skills": [
@@ -554,10 +516,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Unit economics, cash-flow framing, pricing analysis, reconciliations, and financial controls.",
     "skills": [
@@ -582,10 +542,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "Developer documentation, runbooks, API references, onboarding, and change communication.",
     "skills": [
@@ -610,10 +568,8 @@ const definitions: AgentCard[] = [
     "seniority": "5+ year practitioner standard",
     "experienceStandard": "five-year-practitioner",
     "model": {
-      "primary": "groq:openai/gpt-oss-20b",
-      "fallback": [
-        "openrouter:openai/gpt-oss-20b"
-      ]
+      "primary": "ollama:qwen3:4b",
+      "fallback": []
     },
     "description": "MCP servers, OAuth scopes, connector contracts, tool schemas, and integration reliability.",
     "skills": [
