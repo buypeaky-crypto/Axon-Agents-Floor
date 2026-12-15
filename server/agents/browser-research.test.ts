@@ -16,3 +16,10 @@ test("research blocks local, private-IP and non-HTTP destinations", () => {
   assert.equal(isObviouslyUnsafeResearchUrl("https://user:password@example.com"), true);
   assert.equal(isObviouslyUnsafeResearchUrl("https://example.com/pricing"), false);
 });
+
+
+test("source page content hashes detect material changes", async () => {
+  const { hashSourceContent } = await import("./browser-research.ts");
+  assert.equal(hashSourceContent("Pricing", "Starter $10"), hashSourceContent("Pricing", "Starter $10"));
+  assert.notEqual(hashSourceContent("Pricing", "Starter $10"), hashSourceContent("Pricing", "Starter $12"));
+});

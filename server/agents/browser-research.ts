@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { isIP } from "node:net";
 import { chromium } from "playwright";
 
@@ -9,6 +12,9 @@ export interface PublicPageExtract {
   retrievedAt: string;
   text?: string;
   error?: string;
+  changeStatus?: "first-observation" | "unchanged" | "changed";
+  previousObservedAt?: string;
+  previousText?: string;
 }
 
 const MAX_PAGES = 3;
@@ -87,6 +93,82 @@ export async function isPublicResearchUrl(raw: string): Promise<boolean> {
   }
 }
 
+
+type SourceObservation = {
+  observedAt: string;
+  lastSeenAt: string;
+  contentHash: string;
+  title: string;
+  text: string;
+  seenCount: number;
+};
+type SourceHistory = {
+  schemaVersion: 1;
+  url: string;
+  observations: SourceObservation[];
+};
+
+export function hashSourceContent(title: string, text: string): string {
+  return createHash("sha256").update(title).update("\\n").update(text).digest("hex");
+}
+
+function writeJsonAtomic(path: string, value: unknown): void {
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, JSON.stringify(value, null, 2), "utf8");
+  renameSync(temporary, path);
+}
+
+function rememberSource(page: {
+  requestedUrl: string;
+  finalUrl: string;
+  title: string;
+  text: string;
+  retrievedAt: string;
+}): Pick<PublicPageExtract, "changeStatus" | "previousObservedAt" | "previousText"> {
+  const sourceUrl = page.finalUrl || page.requestedUrl;
+  const sourceId = createHash("sha256").update(sourceUrl).digest("hex");
+  const directory = resolve(process.cwd(), ".axon", "sources");
+  mkdirSync(directory, { recursive: true });
+  const filePath = join(directory, `${sourceId}.json`);
+  let history: SourceHistory = { schemaVersion: 1, url: sourceUrl, observations: [] };
+
+  if (existsSync(filePath)) {
+    try {
+      const saved = JSON.parse(readFileSync(filePath, "utf8")) as SourceHistory;
+      if (saved.schemaVersion === 1 && saved.url === sourceUrl && Array.isArray(saved.observations)) history = saved;
+    } catch {
+      // Keep the current fetch useful even if an old local history file is corrupt.
+    }
+  }
+
+  const contentHash = hashSourceContent(page.title, page.text);
+  const previous = history.observations.at(-1);
+  if (!previous) {
+    history.observations.push({
+      observedAt: page.retrievedAt, lastSeenAt: page.retrievedAt, contentHash,
+      title: page.title, text: page.text, seenCount: 1,
+    });
+    writeJsonAtomic(filePath, history);
+    return { changeStatus: "first-observation" };
+  }
+
+  if (previous.contentHash === contentHash) {
+    previous.lastSeenAt = page.retrievedAt;
+    previous.seenCount += 1;
+    writeJsonAtomic(filePath, history);
+    return { changeStatus: "unchanged", previousObservedAt: previous.observedAt };
+  }
+
+  const previousObservedAt = previous.observedAt;
+  const previousText = previous.text.slice(0, 2500);
+  history.observations.push({
+    observedAt: page.retrievedAt, lastSeenAt: page.retrievedAt, contentHash,
+    title: page.title, text: page.text, seenCount: 1,
+  });
+  writeJsonAtomic(filePath, history);
+  return { changeStatus: "changed", previousObservedAt, previousText };
+}
+
 function formatExtracts(pages: PublicPageExtract[]): string {
   if (pages.length === 0) return "";
   return pages.map((page, index) => [
@@ -95,6 +177,9 @@ function formatExtracts(pages: PublicPageExtract[]): string {
     page.finalUrl ? `Final URL: ${page.finalUrl}` : "",
     page.title ? `Title: ${page.title}` : "",
     `Retrieved at: ${page.retrievedAt}`,
+    page.changeStatus ? `History status: ${page.changeStatus}` : "",
+    page.previousObservedAt ? `Previous observation: ${page.previousObservedAt}` : "",
+    page.previousText ? `Previous page excerpt:\\n${page.previousText}` : "",
     page.error ? `Extraction error: ${page.error}` : "",
     page.text ? `Page text (truncated):\n${page.text}` : "",
   ].filter(Boolean).join("\n")).join("\n\n---\n\n");
@@ -157,12 +242,16 @@ export async function collectPublicPageContext(input: string): Promise<string> {
           title: document.title || "",
           text: document.body?.innerText || "",
         }));
+        const title = data.title.slice(0, 300);
+        const text = data.text.replace(/\\n{3,}/g, "\\n\\n").slice(0, MAX_TEXT_PER_PAGE);
+        const history = rememberSource({ requestedUrl, finalUrl, title, text, retrievedAt });
         pages.push({
           requestedUrl,
           finalUrl,
-          title: data.title.slice(0, 300),
+          title,
           retrievedAt,
-          text: data.text.replace(/\n{3,}/g, "\n\n").slice(0, MAX_TEXT_PER_PAGE),
+          text,
+          ...history,
         });
       } catch (error) {
         pages.push({

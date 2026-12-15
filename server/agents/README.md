@@ -24,9 +24,9 @@ npx playwright install chromium
 
 When a task contains explicit public HTTP(S) URLs, Axon opens up to three pages in a fresh headless browser context and extracts title, final URL, retrieval time and a bounded text excerpt. It blocks localhost, IP-literal, private/reserved DNS destinations and unsafe redirects/subresources. It does not use personal browser profiles, stored cookies, forms, clicks, logins, or arbitrary browser commands. It does not invent URLs or automatically search the web.
 
-Extracted source text is saved inside the task checkpoint so a resumed run does not fetch the same pages again. If Chromium is unavailable or a site blocks extraction, the model is told that browsing was unavailable and must not claim it completed research.
+Extracted source text is saved inside the task checkpoint so a resumed run does not fetch the same pages again. A local append-only history under `.axon/sources/` stores each distinct page-content version and retrieval time; unchanged observations update the last-seen time, while changed pages retain the prior excerpt for comparison. If Chromium is unavailable or a site blocks extraction, the model is told that browsing was unavailable and must not claim it completed research.
 
-## Checkpoint and resume
+## Local regression evaluation\n\nA Promptfoo suite is included for pricing extraction cases (missing prices, currencies and source evidence). It uses only local Ollama:\n\n```powershell\n$env:PROMPTFOO_DISABLE_TELEMETRY="1"\nnpx --yes promptfoo eval -c server/agents/evals/promptfooconfig.yaml -j 1\n```\n\nThe CLI may be downloaded to the local npm cache on first use; it does not call a hosted model API.\n\n## Checkpoint and resume
 
 Every completed leadership or specialist step is atomically saved to `.axon/runs/<run-id>.checkpoint.json`. The final output is `.axon/runs/<run-id>.axonwgt.json`. If a run is interrupted, resume it with:
 
