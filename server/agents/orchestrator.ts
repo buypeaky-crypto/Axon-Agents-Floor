@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
 import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
+import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 
 type LeadershipStep = "intake" | "plan" | "synthesis";
@@ -16,6 +17,7 @@ type TeamCheckpoint = {
   routerDecision: RouterDecision;
   leadershipSteps: Partial<Record<LeadershipStep, AgentRun>>;
   specialistRuns: Record<string, AgentRun>;
+  researchContext?: string;
   status: "running" | "completed";
   created_at: string;
   updated_at: string;
@@ -236,6 +238,7 @@ export async function runWeightedOrchestrator(
       routerDecision: routeTask(task, explicit),
       leadershipSteps: {},
       specialistRuns: {},
+      researchContext: "",
       status: "running",
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -243,11 +246,17 @@ export async function runWeightedOrchestrator(
     saveCheckpoint(checkpoint);
   }
 
+  if (checkpoint.researchContext === undefined) {
+    checkpoint.researchContext = await collectPublicPageContext(task);
+    saveCheckpoint(checkpoint);
+  }
+
+  const sourceContext = checkpoint.researchContext || "No supplied public URLs were fetched by the local browser.";
   const intake = await runLeadershipStep(
     checkpoint,
     "intake",
     agentRegistry.velmbot,
-    "",
+    sourceContext,
     "Act as Chief of Staff. Frame the outcome, urgency, constraints, risks, and definition of success. Identify the smallest useful team. Do not solve the task yet. Return a concise decision brief.",
   );
 
@@ -259,7 +268,7 @@ export async function runWeightedOrchestrator(
     `Turn the Chief of Staff brief into a delivery plan. Define scope, work packages and assignments for: ${checkpoint.routerDecision.selectedAgents.join(", ")}. Include dependencies, acceptance criteria, assumptions, blockers, and approval gates. Do not claim work is complete.`,
   );
 
-  const context = ["CHIEF OF STAFF BRIEF:", intake.contribution ?? "", "PROJECT PLAN:", plan.contribution ?? ""].join(
+  const context = ["SUPPLIED PUBLIC PAGE EXTRACTS:", sourceContext, "CHIEF OF STAFF BRIEF:", intake.contribution ?? "", "PROJECT PLAN:", plan.contribution ?? ""].join(
     "\n\n",
   );
   await runSpecialists(checkpoint, context);

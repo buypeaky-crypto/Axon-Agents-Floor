@@ -23,7 +23,7 @@
     "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
     "agents:resume": "node --experimental-strip-types server/agents/orchestrator.ts --resume",
     "agents:eval": "npx promptfoo@latest eval -c server/agents/eval/pricing-research.promptfooconfig.yaml",
-    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts",
+    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts",
     "agents:daemon": "node scripts/agents-daemon.mjs"
   },
   "dependencies": {
