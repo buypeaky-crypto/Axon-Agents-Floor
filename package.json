@@ -21,6 +21,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
+    "agents:resume": "node --experimental-strip-types server/agents/orchestrator.ts --resume",
     "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts",
     "agents:daemon": "node scripts/agents-daemon.mjs"
   },
