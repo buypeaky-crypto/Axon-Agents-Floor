@@ -69,3 +69,70 @@ Registry weights sum to 1.0 and influence specialist routing. They are not neura
 - A successful model response is not proof of correctness. Evaluation remains `not-run` until independent benchmark cases actually execute.
 - Keep all `.axon/` data local. The directory contains private tasks, checkpoints, research results and outputs.
 - For adoption decisions and the wider free/open-source architecture, see [OPEN_SOURCE_STACK.md](./OPEN_SOURCE_STACK.md).
+
+
+## Tenant-scoped MCP tools
+
+The local agent runner can call registered tools through the same policy-enforced registry exposed as a standards-based MCP stdio server. Tools are denied by default. Every grant is specific to one local tenant, one Axon agent, one tool name and an explicit resource allowlist.
+
+Initialize a local owner policy once:
+
+\`\`\`powershell
+$env:AXON_TENANT_ID = "local-owner"
+npm run agents:mcp:policy
+\`\`\`
+
+The generated file is under \`.axon/tenants/<tenant-key>/mcp-policy.json\`. Edit its \`agents\` object to grant only the required capabilities. Example (replace the hostnames and repository with resources you have approved):
+
+\`\`\`json
+{
+  "schemaVersion": 1,
+  "tenantId": "local-owner",
+  "agents": {
+    "code-meridian": {
+      "filesystem.list_directory": {
+        "enabled": true,
+        "resources": { "paths": ["src/", "server/", "package.json"] }
+      },
+      "filesystem.read_file": {
+        "enabled": true,
+        "resources": { "paths": ["src/", "server/", "package.json", "package-lock.json"] }
+      },
+      "filesystem.propose_patch": {
+        "enabled": true,
+        "resources": { "paths": ["src/", "server/"] }
+      },
+      "github.read_file": {
+        "enabled": true,
+        "resources": {
+          "repositories": ["buypeaky-crypto/Axon-Agents-Floor"],
+          "paths": ["server/", "package.json"]
+        }
+      }
+    },
+    "research-gyre": {
+      "browser.fetch_public_pages": {
+        "enabled": true,
+        "resources": { "hosts": ["docs.example.com", "example.com"] }
+      }
+    }
+  }
+}
+\`\`\`
+
+Run the autonomous team with the same trusted tenant identity:
+
+\`\`\`powershell
+$env:AXON_TENANT_ID = "local-owner"
+npm run agents:run -- "Inspect the approved repository and propose the smallest safe next change"
+\`\`\`
+
+Available tools are intentionally limited:
+- \`filesystem.list_directory\` and \`filesystem.read_file\` read only granted paths. Private state, \`.env*\`, \`.git\`, dependency folders, keys and credential-like files are blocked.
+- \`filesystem.propose_patch\` saves a diff under \`.axon/proposals/<tenant-key>/\`; it never changes the target file or applies the patch.
+- \`browser.fetch_public_pages\` fetches up to three explicitly supplied public URLs, only for exact approved hostnames, using DNS/private-network checks, GET-only requests and isolated Playwright contexts.
+- \`github.read_file\` is read-only and limited to exact repositories and paths. A local \`AXON_GITHUB_TOKEN\` may be supplied for private repository reads; use a dedicated token/process per tenant.
+
+The MCP stdio server runs for one tenant and one agent per process. Set \`AXON_TENANT_ID\` and \`AXON_AGENT_ID\` in the trusted MCP host launcher, then run \`npm run agents:mcp\`. Neither identity is accepted as a tool argument. The local Ollama orchestrator uses the same registry and exposes only tools granted to the current agent. Tool use is capped at six calls per agent turn and four model rounds. Each attempt records a tenant-keyed JSONL audit event with hashes, not raw file or page content.
+
+This is a local single-operator tenant boundary. Do not run multiple customers in one shared process with a global GitHub token or shared \`AXON_WORKSPACE_ROOT\`. A hosted multi-tenant deployment must bind tenant identity to a verified Better Auth session, use a per-tenant connector credential provider and workspace root, and persist grants/audit records in the application database. Email, messaging, payments, deployments, GitHub writes and shell execution are not registered.

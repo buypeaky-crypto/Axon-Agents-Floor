@@ -124,16 +124,19 @@ function writeJsonAtomic(path: string, value: unknown): void {
   renameSync(temporary, path);
 }
 
-function rememberSource(page: {
-  requestedUrl: string;
-  finalUrl: string;
-  title: string;
-  text: string;
-  retrievedAt: string;
-}): Pick<PublicPageExtract, "changeStatus" | "previousObservedAt" | "previousText"> {
+function rememberSource(
+  page: {
+    requestedUrl: string;
+    finalUrl: string;
+    title: string;
+    text: string;
+    retrievedAt: string;
+  },
+  historyDirectory?: string,
+): Pick<PublicPageExtract, "changeStatus" | "previousObservedAt" | "previousText"> {
   const sourceUrl = page.finalUrl || page.requestedUrl;
   const sourceId = createHash("sha256").update(sourceUrl).digest("hex");
-  const directory = resolve(process.cwd(), ".axon", "sources");
+  const directory = historyDirectory ?? resolve(process.cwd(), ".axon", "sources");
   mkdirSync(directory, { recursive: true });
   const filePath = join(directory, `${sourceId}.json`);
   let history: SourceHistory = { schemaVersion: 1, url: sourceUrl, observations: [] };
@@ -191,7 +194,10 @@ function formatExtracts(pages: PublicPageExtract[]): string {
   ].filter(Boolean).join("\n")).join("\n\n---\n\n");
 }
 
-export async function collectPublicPageContext(input: string): Promise<string> {
+export async function collectPublicPageContext(
+  input: string,
+  options: { historyDirectory?: string } = {},
+): Promise<string> {
   const urls = extractResearchUrls(input);
   if (urls.length === 0) return "";
 
@@ -257,7 +263,7 @@ export async function collectPublicPageContext(input: string): Promise<string> {
         }));
         const title = data.title.slice(0, 300);
         const text = data.text.replace(/\\n{3,}/g, "\\n\\n").slice(0, MAX_TEXT_PER_PAGE);
-        const history = rememberSource({ requestedUrl, finalUrl, title, text, retrievedAt });
+        const history = rememberSource({ requestedUrl, finalUrl, title, text, retrievedAt }, options.historyDirectory);
         pages.push({
           requestedUrl,
           finalUrl,

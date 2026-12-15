@@ -23,8 +23,10 @@
     "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
     "agents:resume": "node --experimental-strip-types server/agents/orchestrator.ts --resume",
     "agents:eval": "npx promptfoo@latest eval -c server/agents/eval/pricing-research.promptfooconfig.yaml",
-    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts",
-    "agents:daemon": "node scripts/agents-daemon.mjs"
+    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts server/agents/mcp/registry.test.ts",
+    "agents:daemon": "node scripts/agents-daemon.mjs",
+    "agents:mcp": "node --experimental-strip-types server/agents/mcp/server.ts",
+    "agents:mcp:policy": "node scripts/agents-mcp-policy.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
@@ -79,7 +81,8 @@
     "tw-animate-css": "^1.3.4",
     "vaul": "^1.1.2",
     "zod": "^4.4.0",
-    "zustand": "^5.0.0"
+    "zustand": "^5.0.0",
+    "@modelcontextprotocol/server": "2.5.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",

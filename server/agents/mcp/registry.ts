@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { agentRegistry } from "../registry.ts";
 import { collectPublicPageContext } from "../browser-research.ts";
@@ -205,7 +205,7 @@ function assertPathGrant(targetPath: string, grant: ToolGrant, includeParents = 
 
 function pathIsInside(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
-  return rel === "" || (!rel.startsWith(".." + join("/", "")) && rel !== ".." && !isAbsolute(rel));
+  return rel === "" || (!rel.startsWith(".." + sep) && rel !== ".." && !isAbsolute(rel));
 }
 
 function resolveWorkspacePath(rootPath: string, relativePath: string): string {

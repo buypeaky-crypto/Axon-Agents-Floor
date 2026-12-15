@@ -7,6 +7,7 @@ import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
 import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
+import { createLocalMcpToolRuntime, toOpenAIToolDefinitions, type TenantMcpToolRuntime, type ToolExecutionContext } from "./mcp/registry.ts";
 
 type LeadershipStep = "intake" | "plan" | "synthesis";
 
@@ -30,53 +31,144 @@ const MAX_PARALLEL_SPECIALISTS = Math.min(
 );
 
 
-async function callModel(modelId: string, systemPrompt: string, userPrompt: string): Promise<string> {
-  // The local runtime rejects non-loopback endpoints and cloud model tags.
+async function callModel(
+  modelId: string,
+  systemPrompt: string,
+  userPrompt: string,
+  toolRuntime?: TenantMcpToolRuntime,
+  toolContext?: ToolExecutionContext,
+): Promise<string> {
   const config = getLocalOllamaConfig(modelId);
 
-  // Verify that the model is installed locally before sending any inference request.
   const tagsResponse = await fetch(config.tagsUrl, {
     method: "GET",
     signal: AbortSignal.timeout(10_000),
   });
   if (!tagsResponse.ok) {
-    throw new Error(`Local Ollama is unavailable (HTTP ${tagsResponse.status}). Start Ollama and pull the selected model.`);
+    throw new Error("Local Ollama is unavailable (HTTP " + tagsResponse.status + "). Start Ollama and pull the selected model.");
   }
   const tagsPayload = await tagsResponse.json() as { models?: { name?: string; model?: string }[] };
   const installedModels = (tagsPayload.models ?? []).flatMap((item) => [item.name, item.model]).filter(Boolean);
   if (!installedModels.includes(config.model)) {
-    throw new Error(`Model "${config.model}" is not installed locally. Run: ollama pull ${config.model}`);
+    throw new Error('Model "' + config.model + '" is not installed locally. Run: ollama pull ' + config.model);
   }
 
   const timeoutMs = Math.min(
     300_000,
     Math.max(15_000, Number.parseInt(process.env.AXON_MODEL_TIMEOUT_MS ?? "180000", 10) || 180_000),
   );
-  const response = await fetch(config.chatCompletionsUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(timeoutMs),
-    body: JSON.stringify({
+  const grantedTools = toolRuntime && toolContext ? toolRuntime.listTools(toolContext) : [];
+  const openAITools = toOpenAIToolDefinitions(grantedTools);
+  const messages: Record<string, unknown>[] = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+  const maxToolCalls = 6;
+  const maxRounds = 4;
+  let toolCallsUsed = 0;
+
+  for (let round = 0; round < maxRounds; round += 1) {
+    // Omit tools on the final round so the model must synthesize rather than
+    // continue an unbounded action loop.
+    const exposeTools = round < maxRounds - 1 && toolCallsUsed < maxToolCalls;
+    const requestBody: Record<string, unknown> = {
       model: config.model,
       temperature: 0.2,
       max_tokens: 1400,
       stream: false,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-    }),
-  });
-  const responseText = await response.text();
-  if (!response.ok) throw new Error(`Local Ollama returned HTTP ${response.status}: ${responseText.slice(0, 240)}`);
+      messages,
+    };
+    if (exposeTools && openAITools.length > 0) requestBody.tools = openAITools;
 
-  let payload: { choices?: { message?: { content?: string | null } }[] };
-  try { payload = JSON.parse(responseText) as typeof payload; }
-  catch { throw new Error("Local Ollama returned a non-JSON response."); }
+    const response = await fetch(config.chatCompletionsUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify(requestBody),
+    });
+    const responseText = await response.text();
+    if (!response.ok) throw new Error("Local Ollama returned HTTP " + response.status + ": " + responseText.slice(0, 240));
 
-  const answer = payload.choices?.[0]?.message?.content?.trim();
-  if (!answer) throw new Error("Local Ollama returned an empty answer.");
-  return answer;
+    let payload: {
+      choices?: {
+        message?: {
+          content?: string | null;
+          tool_calls?: {
+            id?: string;
+            type?: string;
+            function?: { name?: string; arguments?: string | Record<string, unknown> };
+          }[];
+        };
+      }[];
+    };
+    try { payload = JSON.parse(responseText) as typeof payload; }
+    catch { throw new Error("Local Ollama returned a non-JSON response."); }
+
+    const message = payload.choices?.[0]?.message;
+    if (!message) throw new Error("Local Ollama returned no assistant message.");
+    const requestedCalls = message.tool_calls ?? [];
+    if (requestedCalls.length === 0) {
+      const answer = message.content?.trim();
+      if (!answer) throw new Error("Local Ollama returned an empty answer.");
+      return answer;
+    }
+    if (!toolRuntime || !toolContext) {
+      throw new Error("The model requested a tool but no tenant tool runtime is available.");
+    }
+
+    const normalizedCalls = requestedCalls.map((call, index) => ({
+      ...call,
+      id: call.id || ("axon-" + round + "-" + index),
+      type: call.type || "function",
+    }));
+    messages.push({
+      role: "assistant",
+      content: message.content ?? null,
+      tool_calls: normalizedCalls,
+    });
+
+    for (const call of normalizedCalls) {
+      const callId = call.id as string;
+      const name = call.function?.name ?? "";
+      if (toolCallsUsed >= maxToolCalls || !exposeTools) {
+        messages.push({
+          role: "tool",
+          tool_call_id: callId,
+          content: JSON.stringify({ error: "The per-agent tool-call budget is exhausted; no action was run." }),
+        });
+        continue;
+      }
+
+      toolCallsUsed += 1;
+      let args: unknown = call.function?.arguments ?? {};
+      if (typeof args === "string") {
+        try { args = JSON.parse(args) as unknown; }
+        catch {
+          messages.push({ role: "tool", tool_call_id: callId, content: JSON.stringify({ error: "Tool arguments were not valid JSON." }) });
+          continue;
+        }
+      }
+      if (!args || typeof args !== "object" || Array.isArray(args)) {
+        messages.push({ role: "tool", tool_call_id: callId, content: JSON.stringify({ error: "Tool arguments must be a JSON object." }) });
+        continue;
+      }
+
+      try {
+        const result = await toolRuntime.execute(name, args, toolContext);
+        const serialized = JSON.stringify(result);
+        messages.push({
+          role: "tool",
+          tool_call_id: callId,
+          content: serialized.length > 80_000 ? serialized.slice(0, 80_000) + "…[truncated]" : serialized,
+        });
+      } catch (error) {
+        const errorText = error instanceof Error ? error.message : "Tool execution failed.";
+        messages.push({ role: "tool", tool_call_id: callId, content: JSON.stringify({ error: errorText }) });
+      }
+    }
+  }
+
+  throw new Error("Local Ollama did not produce a final response within the bounded tool-call loop.");
 }
 
 async function runAgent(
@@ -84,6 +176,9 @@ async function runAgent(
   task: string,
   context: string,
   assignment: string,
+  toolRuntime?: TenantMcpToolRuntime,
+  tenantId?: string,
+  runId?: string,
 ): Promise<AgentRun> {
   const userPrompt = [
     `ORIGINAL REQUEST:\n${task}`,
@@ -98,7 +193,8 @@ async function runAgent(
   let lastError = "No model route was attempted.";
   for (const modelId of [agent.model.primary, ...agent.model.fallback]) {
     try {
-      const contribution = await callModel(modelId, agent.systemPrompt, userPrompt);
+      const toolContext = toolRuntime && tenantId ? { tenantId, agentId: agent.id, runId: runId ?? "local-run" } : undefined;
+      const contribution = await callModel(modelId, agent.systemPrompt, userPrompt, toolRuntime, toolContext);
       return {
         agentId: agent.id,
         name: agent.name,
@@ -166,11 +262,13 @@ async function runLeadershipStep(
   agent: AgentCard,
   context: string,
   assignment: string,
+  toolRuntime?: TenantMcpToolRuntime,
+  tenantId?: string,
 ): Promise<AgentRun> {
   const saved = checkpoint.leadershipSteps[key];
   if (saved?.status === "completed") return saved;
 
-  const result = await runAgent(agent, checkpoint.input, context, assignment);
+  const result = await runAgent(agent, checkpoint.input, context, assignment, toolRuntime, tenantId, checkpoint.id);
   checkpoint.leadershipSteps[key] = result;
   checkpoint.status = "running";
   saveCheckpoint(checkpoint);
@@ -183,6 +281,8 @@ async function runLeadershipStep(
 async function runSpecialists(
   checkpoint: TeamCheckpoint,
   context: string,
+  toolRuntime?: TenantMcpToolRuntime,
+  tenantId?: string,
 ): Promise<void> {
   const ids = checkpoint.routerDecision.selectedAgents;
   let cursor = 0;
@@ -199,6 +299,9 @@ async function runSpecialists(
           checkpoint.input,
           context,
           "Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.",
+          toolRuntime,
+          tenantId,
+          checkpoint.id,
         );
         checkpoint.specialistRuns[agentId] = result;
         checkpoint.status = "running";
@@ -246,6 +349,9 @@ export async function runWeightedOrchestrator(
     saveCheckpoint(checkpoint);
   }
 
+  const tenantId = process.env.AXON_TENANT_ID?.trim();
+  const toolRuntime = tenantId ? createLocalMcpToolRuntime(tenantId) : undefined;
+
   if (checkpoint.researchContext === undefined) {
     checkpoint.researchContext = await collectPublicPageContext(task);
     saveCheckpoint(checkpoint);
@@ -258,6 +364,8 @@ export async function runWeightedOrchestrator(
     agentRegistry.velmbot,
     sourceContext,
     "Act as Chief of Staff. Frame the outcome, urgency, constraints, risks, and definition of success. Identify the smallest useful team. Do not solve the task yet. Return a concise decision brief.",
+    toolRuntime,
+    tenantId,
   );
 
   const plan = await runLeadershipStep(
@@ -266,12 +374,14 @@ export async function runWeightedOrchestrator(
     agentRegistry["project-manager"],
     intake.contribution ?? "",
     `Turn the Chief of Staff brief into a delivery plan. Define scope, work packages and assignments for: ${checkpoint.routerDecision.selectedAgents.join(", ")}. Include dependencies, acceptance criteria, assumptions, blockers, and approval gates. Do not claim work is complete.`,
+    toolRuntime,
+    tenantId,
   );
 
   const context = ["SUPPLIED PUBLIC PAGE EXTRACTS:", sourceContext, "CHIEF OF STAFF BRIEF:", intake.contribution ?? "", "PROJECT PLAN:", plan.contribution ?? ""].join(
     "\n\n",
   );
-  await runSpecialists(checkpoint, context);
+  await runSpecialists(checkpoint, context, toolRuntime, tenantId);
 
   const specialistReport = checkpoint.routerDecision.selectedAgents
     .map((id) => {
@@ -289,6 +399,8 @@ export async function runWeightedOrchestrator(
     agentRegistry.velmbot,
     [context, "SPECIALIST OUTPUTS:", specialistReport].join("\n\n"),
     "Synthesize the team output into one decision-ready response. Distinguish verified facts, assumptions, proposals, and unresolved blockers. Resolve disagreements explicitly. Prioritize next actions. Never state that an action was executed without verifiable evidence.",
+    toolRuntime,
+    tenantId,
   );
 
   const specialistRuns = checkpoint.routerDecision.selectedAgents.map((id) => checkpoint.specialistRuns[id]);
