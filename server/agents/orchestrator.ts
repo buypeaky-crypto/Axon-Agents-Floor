@@ -338,7 +338,11 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("/orchestrator.ts")) {
       process.stderr.write("Provide the saved run ID after --resume.\n");
       process.exitCode = 1;
     } else {
-      runWeightedOrchestrator(task, undefined, resumeRunId)
+      const explicit = process.env.AXON_EXPLICIT_DISCIPLINES
+        ?.split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      runWeightedOrchestrator(task, explicit, resumeRunId)
         .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
         .catch((error) => {
           process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
