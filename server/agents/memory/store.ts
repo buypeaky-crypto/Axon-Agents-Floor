@@ -290,7 +290,9 @@ export function listMemoryProposals(stateRoot: string, tenantId: string): Stored
 
 export function getMemoryProposal(stateRoot: string, tenantId: string, id: string): StoredMemoryProposal {
   const paths = pathsFor(stateRoot, tenantId);
-  const proposal = proposalSchema.parse(JSON.parse(readFileSync(proposalPath(paths.proposals, id), "utf8")));
+  const path = proposalPath(paths.proposals, id);
+  if (!existsSync(path)) throw new Error("Memory proposal not found for this tenant.");
+  const proposal = proposalSchema.parse(JSON.parse(readFileSync(path, "utf8")));
   if (proposal.tenantKey !== paths.tenantKey) throw new Error("Memory proposal tenant mismatch.");
   return proposal;
 }

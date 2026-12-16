@@ -120,3 +120,12 @@ test("zero-cost runner is restricted to local Ollama and rejects cloud providers
   }), /loopback/);
   assert.throws(() => getLocalOllamaConfig("ollama:cloud-model", {}), /cloud model/);
 });
+
+
+test("Code Meridian and QA Nadir carry focused engineering skill guidance", () => {
+  assert.ok(agentRegistry["code-meridian"].skills.includes("test-driven development"));
+  assert.match(agentRegistry["code-meridian"].systemPrompt, /RED-GREEN-REFACTOR/);
+  assert.ok(agentRegistry["qa-nadir"].skills.includes("independent code review"));
+  assert.match(agentRegistry["qa-nadir"].systemPrompt, /correctness, readability, architecture, security, and performance/);
+  assert.match(agentRegistry["qa-nadir"].systemPrompt, /Critical, Required, Optional, Nit/);
+});

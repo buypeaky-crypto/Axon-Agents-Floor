@@ -58,6 +58,10 @@ async function main(): Promise<void> {
     return;
   }
   if (command === "approve") {
+    const proposal = getMemoryProposal(stateRoot, tenantId, proposalId);
+    if (proposal.status !== "pending-owner-review") {
+      throw new Error("Only pending memory proposals can be approved.");
+    }
     const confirmation = await confirmOwnerAction("APPROVE", proposalId);
     const result = approveMemoryProposal({
       stateRoot, tenantId, proposalId, confirmation, approvedBy: "local-owner",
@@ -66,6 +70,10 @@ async function main(): Promise<void> {
     return;
   }
   if (command === "reject") {
+    const proposal = getMemoryProposal(stateRoot, tenantId, proposalId);
+    if (proposal.status !== "pending-owner-review") {
+      throw new Error("Only pending memory proposals can be rejected.");
+    }
     const confirmation = await confirmOwnerAction("REJECT", proposalId);
     const result = rejectMemoryProposal({ stateRoot, tenantId, proposalId, confirmation });
     stdout.write("Rejected " + result.proposalId + ".\n");

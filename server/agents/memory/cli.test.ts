@@ -10,7 +10,7 @@ import { createMemoryProposal, getMemoryProposal } from "./store.ts";
 const tenantId = "memory-cli-test-tenant";
 const cliPath = resolve(dirname(fileURLToPath(import.meta.url)), "cli.ts");
 
-function setup(t: Parameters<Parameters<typeof test>[1]>[0]) {
+function setup(t: { after: (callback: () => void) => void }) {
   const root = mkdtempSync(join(tmpdir(), "axon-memory-cli-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { root, stateRoot: resolve(root, ".axon") };

@@ -10,6 +10,7 @@ import { describeEmptyOpenRouterCompletion, getOpenRouterFreeConfig, getOpenRout
 import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 import { createLocalMcpToolRuntime, toOpenAIToolDefinitions, type TenantMcpToolRuntime, type ToolExecutionContext } from "./mcp/registry.ts";
+import { buildQaReviewAssignment, getSpecialistExecutionBatches } from "./specialist-review.ts";
 
 type LeadershipStep = "intake" | "plan" | "synthesis";
 
@@ -355,32 +356,45 @@ async function runSpecialists(
   retryFailed: boolean,
 ): Promise<void> {
   const ids = checkpoint.routerDecision.selectedAgents;
-  let cursor = 0;
-  const workerCount = Math.min(MAX_PARALLEL_SPECIALISTS, ids.length);
+  const batches = getSpecialistExecutionBatches(ids);
+  const implementationIds = ids.filter((id) => id !== "qa-nadir");
 
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (cursor < ids.length) {
-        const agentId = ids[cursor++];
-        const previous = checkpoint.specialistRuns[agentId];
-        if (previous?.status === "completed" || !mayRetryFailedWork(previous?.status, retryFailed)) continue;
+  for (const batch of batches) {
+    let cursor = 0;
+    const workerCount = Math.min(MAX_PARALLEL_SPECIALISTS, batch.length);
 
-        const result = await runAgent(
-          agentRegistry[agentId],
-          checkpoint.input,
-          context,
-          "Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.",
-          toolRuntime,
-          tenantId,
-          checkpoint.id,
-          executionGuard,
-        );
-        checkpoint.specialistRuns[agentId] = result;
-        checkpoint.status = "running";
-        saveCheckpoint(checkpoint);
-      }
-    }),
-  );
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < batch.length) {
+          const agentId = batch[cursor++];
+          const previous = checkpoint.specialistRuns[agentId];
+          if (previous?.status === "completed" || !mayRetryFailedWork(previous?.status, retryFailed)) continue;
+
+          const assignment = agentId === "qa-nadir"
+            ? buildQaReviewAssignment(
+                implementationIds
+                  .map((id) => checkpoint.specialistRuns[id])
+                  .filter((run): run is AgentRun => Boolean(run)),
+              )
+            : "Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.";
+
+          const result = await runAgent(
+            agentRegistry[agentId],
+            checkpoint.input,
+            context,
+            assignment,
+            toolRuntime,
+            tenantId,
+            checkpoint.id,
+            executionGuard,
+          );
+          checkpoint.specialistRuns[agentId] = result;
+          checkpoint.status = "running";
+          saveCheckpoint(checkpoint);
+        }
+      }),
+    );
+  }
 }
 
 export async function runWeightedOrchestrator(
