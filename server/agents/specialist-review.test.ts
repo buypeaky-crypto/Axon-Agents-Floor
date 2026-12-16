@@ -53,6 +53,6 @@ test("review material is bounded for the shared inference context", () => {
     status: "completed",
     contribution: "x".repeat(30_000),
   }]);
-  assert.match(prompt, /truncated at 16,000 characters/);
+  assert.match(prompt, /truncated at 15,000 characters/);
   assert.ok(prompt.length < 17_000);
 });
