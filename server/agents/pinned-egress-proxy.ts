@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { connect as netConnect, isIP, type Socket } from "node:net";
-import { isPublicResearchAddress } from "./browser-research.ts";
+import type { Duplex } from "node:stream";
 
 type ResolvedAddress = { address: string; family: number };
 type AddressResolver = (hostname: string) => Promise<ResolvedAddress[]>;
@@ -10,6 +10,40 @@ type UpstreamConnector = (target: ResolvedAddress) => Socket;
 
 const MAX_TUNNELS = 8;
 const SOCKET_IDLE_TIMEOUT_MS = 60_000;
+
+function isPublicIpv4(address: string): boolean {
+  const octets = address.split(".").map(Number);
+  if (octets.length !== 4 || octets.some((value) => !Number.isInteger(value) || value < 0 || value > 255)) return false;
+  const [a, b, c] = octets;
+  if (
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0) ||
+    (a === 192 && b === 2) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113)
+  ) return false;
+  return true;
+}
+
+function isPublicAddress(address: string, family: number): boolean {
+  if (isIP(address) !== family) return false;
+  if (family === 4) return isPublicIpv4(address);
+  if (family !== 6) return false;
+
+  const parts = address.toLowerCase().split(":");
+  const first = Number.parseInt(parts[0] || "0", 16);
+  const second = Number.parseInt(parts[1] || "0", 16);
+  // Global unicast only; exclude documentation, special-purpose, 6to4 and
+  // IPv4-mapped/compatible ranges rather than treating all IPv6 as public.
+  return first >= 0x2000 && first <= 0x3fff &&
+    !(first === 0x2001 && second <= 0x01ff) &&
+    first !== 0x2002 &&
+    first !== 0x3fff;
+}
 
 function normalizeHost(host: string): string {
   return host.trim().toLowerCase().replace(/\.$/, "");
@@ -42,7 +76,7 @@ export async function resolvePinnedPublicAddress(
   const addresses = await resolver(normalized);
   if (
     addresses.length === 0 ||
-    addresses.some(({ address, family }) => !isPublicResearchAddress(address, family))
+    addresses.some(({ address, family }) => !isPublicAddress(address, family))
   ) {
     throw new Error("Pinned egress DNS returned an empty or non-public address set.");
   }
@@ -71,7 +105,7 @@ export function parsePinnedConnectAuthority(authority: string, allowedHosts: str
   return hostname;
 }
 
-function writeProxyError(socket: Socket, status: number, reason: string): void {
+function writeProxyError(socket: Duplex, status: number, reason: string): void {
   if (!socket.destroyed) {
     socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
   }
@@ -103,8 +137,8 @@ export async function startPinnedEgressProxy(options: {
   const username = "axon";
   const password = randomBytes(32).toString("hex");
   const expectedAuthorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
-  const sockets = new Set<Socket>();
-  const clients = new Set<Socket>();
+  const sockets = new Set<Duplex>();
+  const clients = new Set<Duplex>();
 
   const server = createServer((_request, response) => {
     response.writeHead(405, { connection: "close", "content-length": "0" });
@@ -150,7 +184,6 @@ export async function startPinnedEgressProxy(options: {
         sockets.add(upstream);
         upstream.once("close", () => sockets.delete(upstream!));
         upstream.setTimeout(SOCKET_IDLE_TIMEOUT_MS, () => upstream?.destroy());
-        clientSocket.setTimeout(SOCKET_IDLE_TIMEOUT_MS, () => clientSocket.destroy());
 
         let established = false;
         upstream.once("connect", () => {
