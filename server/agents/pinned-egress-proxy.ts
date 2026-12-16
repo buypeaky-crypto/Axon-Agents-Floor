@@ -21,8 +21,7 @@ function isPublicIpv4(address: string): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 192 && b === 0) ||
-    (a === 192 && b === 2) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
     (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
     (a === 203 && b === 0 && c === 113)
   ) return false;
@@ -111,6 +110,12 @@ function writeProxyError(socket: Duplex, status: number, reason: string): void {
   }
 }
 
+function writeProxyAuthenticationRequired(socket: Duplex): void {
+  if (!socket.destroyed) {
+    socket.end("HTTP/1.1 407 Proxy Authentication Required\\r\\nProxy-Authenticate: Basic realm=\\"Axon pinned egress\\"\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n");
+  }
+}
+
 function hasProxyCredentials(request: IncomingMessage, expected: string): boolean {
   const value = request.headers["proxy-authorization"];
   if (typeof value !== "string") return false;
@@ -162,7 +167,7 @@ export async function startPinnedEgressProxy(options: {
     });
 
     if (!hasProxyCredentials(request, expectedAuthorization)) {
-      writeProxyError(clientSocket, 407, "Proxy Authentication Required");
+      writeProxyAuthenticationRequired(clientSocket);
       return;
     }
 
