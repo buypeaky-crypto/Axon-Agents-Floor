@@ -21,7 +21,7 @@ test("latest checkpoint observation wins",()=>{
  const row=rows.find(x=>x.agentId==="velmbot");assert.equal(row?.lastExecutionStatus,"completed");assert.equal(row?.lastRunId,"new");
 });
 test("permission inspector includes every agent and only effective grants",()=>{
- const result=summarizeAgentPermissions("local-owner",{listTools:({agentId})=>agentId==="velmbot"?[{name:"filesystem.read_file",risk:"read",openWorld:false}]:[]} as never);
+ const result=summarizeAgentPermissions("local-owner",{listTools:({agentId}:{tenantId:string;agentId:string;runId:string})=>agentId==="velmbot"?[{name:"filesystem.read_file",risk:"read",openWorld:false}]:[]} as never);
  assert.equal(result.tenantPolicy,"inspected");assert.equal(result.agents.length,Object.keys(agentRegistry).length);
  assert.deepEqual(result.agents.find(x=>x.agentId==="velmbot")?.grantedTools.map(x=>x.name),["filesystem.read_file"]);
  assert.deepEqual(result.agents.find(x=>x.agentId==="security-assay")?.grantedTools,[]);
