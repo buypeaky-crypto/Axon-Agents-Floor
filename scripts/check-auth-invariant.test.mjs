@@ -14,6 +14,21 @@ import {
 } from "./check-auth-invariant.mjs";
 import { projectRoot } from "./with-app-env.mjs";
 
+function createDirectorySymlinkOrSkip(t, target, link) {
+  try {
+    // Windows junctions do not require the Developer Mode symlink privilege.
+    symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
+    return true;
+  } catch (error) {
+    const code = error && typeof error === "object" ? error.code : undefined;
+    if (process.platform === "win32" && ["EPERM", "EACCES", "ENOTSUP"].includes(code)) {
+      t.skip("This Windows account cannot create directory links; enable Developer Mode to run this symlink-specific test.");
+      return false;
+    }
+    throw error;
+  }
+}
+
 /**
  * The JSON body `/__app-env` would serve. Do not start a real Vite server —
  * `import { createServer } from "vite"` loads rolldown native bindings that
@@ -95,11 +110,11 @@ test("the build side honors an explicit VITE_AUTH_ENABLED override", () => {
   assert.equal(buildAuthEnabled(projectRoot(), { VITE_AUTH_ENABLED: "false" }), false);
 });
 
-test("the CLI reports rather than silently passing when run via a symlink", async () => {
+test("the CLI reports rather than silently passing when run via a symlink", async (t) => {
   // A check whose exit code is the whole signal must never no-op to 0 because
   // process.argv[1] came in through a symlinked path.
   const link = join(mkdtempSync(join(tmpdir(), "auth-invariant-link-")), "scripts");
-  symlinkSync(join(projectRoot(), "scripts"), link);
+  if (!createDirectorySymlinkOrSkip(t, join(projectRoot(), "scripts"), link)) return;
   const error = await promisify(execFile)(process.execPath, [
     join(link, "check-auth-invariant.mjs"),
     "--dev-url",
