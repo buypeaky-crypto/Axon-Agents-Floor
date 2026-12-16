@@ -267,8 +267,11 @@ test("memory tools require explicit grants and expose only owner-approved notes"
     approvedBy: "local-owner",
   });
 
-  const afterApproval = await setupResult.runtime.execute("memory.search", { query: "release checklist" }, context)
-    as Array<{ title: string; snippet: string; version: number }>;
+  const afterApproval = (await setupResult.runtime.execute(
+    "memory.search",
+    { query: "release checklist" },
+    context,
+  )) as Array<{ title: string; snippet: string; version: number }>;
   assert.equal(afterApproval.length, 1);
   assert.equal(afterApproval[0].title, "Release checklist");
   assert.equal(afterApproval[0].version, 1);
