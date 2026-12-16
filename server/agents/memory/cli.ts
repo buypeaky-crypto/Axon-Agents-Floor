@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
+import { resolve } from "node:path";
 import {
   approveMemoryProposal,
   getMemoryProposal,

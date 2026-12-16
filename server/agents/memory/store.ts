@@ -6,6 +6,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
@@ -162,13 +163,18 @@ function ensureDirectory(path: string): void {
 
 function pathsFor(stateRoot: string, tenantId: string) {
   const tenantKey = tenantStorageKey(tenantId);
-  const root = resolve(stateRoot, "memory", tenantKey);
+  const state = resolve(stateRoot);
+  const memoryRoot = resolve(state, "memory");
+  const root = resolve(memoryRoot, tenantKey);
   const notes = resolve(root, "notes");
   const history = resolve(root, "history");
   const proposals = resolve(root, "proposals");
-  ensureDirectory(notes);
-  ensureDirectory(history);
-  ensureDirectory(proposals);
+
+  // Validate each level before creating its children so a symlink/junction at
+  // any tenant-memory boundary cannot redirect writes into another location.
+  for (const directory of [state, memoryRoot, root, notes, history, proposals]) {
+    ensureDirectory(directory);
+  }
   return { tenantKey, root, notes, history, proposals };
 }
 
@@ -190,7 +196,6 @@ function atomicWrite(path: string, content: string): void {
   } catch (error) {
     try {
       if (existsSync(temporary)) {
-        const { unlinkSync } = require("node:fs") as typeof import("node:fs");
         unlinkSync(temporary);
       }
     } catch { /* preserve the original filesystem error */ }

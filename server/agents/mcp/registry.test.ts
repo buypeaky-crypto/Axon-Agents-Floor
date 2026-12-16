@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { approveMemoryProposal } from "../memory/store.ts";
 import {
   TenantMcpToolRuntime,
   createEmptyTenantPolicy,
@@ -237,4 +238,45 @@ test("Ollama tool schemas are exported as JSON Schema function definitions", (t)
   assert.equal(tools.length, 1);
   assert.equal(tools[0].function.name, "filesystem.read_file");
   assert.equal((tools[0].function.parameters as { type?: string }).type, "object");
+});
+
+test("memory tools require explicit grants and expose only owner-approved notes", async (t) => {
+  const setupResult = setup(policyFor({
+    "memory.search": { enabled: true },
+    "memory.propose": { enabled: true },
+  }));
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+
+  const proposal = await setupResult.runtime.execute("memory.propose", {
+    action: "create",
+    title: "Release checklist",
+    body: "Before a release, verify the build, typecheck, and regression suite.",
+    reason: "Keep a reusable release checklist.",
+    provenance: { sourceType: "user_prompt", sourceRef: "test:owner-request" },
+  }, context) as { proposalId: string; status: string };
+
+  assert.equal(proposal.status, "pending-owner-review");
+  const beforeApproval = await setupResult.runtime.execute("memory.search", { query: "release checklist" }, context);
+  assert.deepEqual(beforeApproval, []);
+
+  approveMemoryProposal({
+    stateRoot: join(setupResult.root, "state"),
+    tenantId,
+    proposalId: proposal.proposalId,
+    confirmation: "APPROVE " + proposal.proposalId,
+    approvedBy: "local-owner",
+  });
+
+  const afterApproval = await setupResult.runtime.execute("memory.search", { query: "release checklist" }, context)
+    as Array<{ title: string; snippet: string; version: number }>;
+  assert.equal(afterApproval.length, 1);
+  assert.equal(afterApproval[0].title, "Release checklist");
+  assert.equal(afterApproval[0].version, 1);
+  assert.match(afterApproval[0].snippet, /regression suite/);
+
+  assert.deepEqual(setupResult.runtime.listTools({ ...context, agentId: "research-gyre" }), []);
+  await assert.rejects(
+    setupResult.runtime.execute("memory.search", { query: "release checklist" }, { ...context, agentId: "research-gyre" }),
+    /not granted/,
+  );
 });

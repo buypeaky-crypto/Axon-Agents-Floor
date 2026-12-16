@@ -16,8 +16,10 @@ an external service, a vector database, or model calls.
 - Create, correction, and archive decisions retain versioned Markdown history.
   Correction proposals are bound to the version they were based on; stale
   proposals are rejected.
-- Provenance is retained with each approved version. Agent-submitted sources are
-  marked owner-approved only after the owner accepts the proposal.
+- Provenance is retained with each approved version. Source references are
+  supplied by the proposing agent and must be inspected by the owner during
+  review. `owner-approved` means the owner approved the memory entry; it is not
+  an independent verification of the referenced source.
 - Obvious API-key/private-key patterns are rejected. This is a guardrail, not a
   guarantee that all secrets or personal data will be detected.
 - No memory tools are granted by default. Existing tenant policies remain
