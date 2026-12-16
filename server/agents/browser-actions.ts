@@ -18,6 +18,7 @@ export type ScopedBrowserActionRequest = {
   url: string;
   actions: BrowserInteractionAction[];
   allowedHosts: string[];
+  allowedPaths: string[];
   isPublicUrl?: PublicBrowserUrlCheck;
 };
 
@@ -33,10 +34,45 @@ function normalizeHost(host: string): string {
   return host.trim().toLowerCase().replace(/\.$/, "");
 }
 
-/** Exact-host policy only: no wildcards, credentials, local addresses or custom ports. */
+function normalizeBrowserPath(raw: string): string {
+  if (
+    !raw.startsWith("/") ||
+    raw.length > 500 ||
+    raw.includes("?") ||
+    raw.includes("#") ||
+    raw.includes("\\") ||
+    raw.includes("\0")
+  ) {
+    throw new Error("Browser path grants must be absolute path prefixes without query, fragment or backslash.");
+  }
+  let decoded: string;
+  try { decoded = decodeURIComponent(raw); }
+  catch { throw new Error("Browser path grant contains invalid URL encoding."); }
+  if (
+    decoded.includes("\\") ||
+    decoded.includes("\0") ||
+    decoded.split("/").some((part) => part === "." || part === "..")
+  ) {
+    throw new Error("Browser path grants cannot contain traversal segments.");
+  }
+  const segments = decoded.split("/").filter(Boolean);
+  return segments.length ? "/" + segments.join("/") : "/";
+}
+
+function assertBrowserPathGrant(pathname: string, allowedPaths: string[]): void {
+  if (allowedPaths.length === 0) throw new Error("No browser URL path prefixes are approved for this agent.");
+  const path = normalizeBrowserPath(pathname);
+  const prefixes = allowedPaths.map(normalizeBrowserPath);
+  if (!prefixes.some((prefix) => prefix === "/" || path === prefix || path.startsWith(prefix + "/"))) {
+    throw new Error("Browser URL path is not approved by tenant policy: " + path);
+  }
+}
+
+/** Exact-host and path-prefix policy only: no wildcards, credentials, local addresses or custom ports. */
 export async function assertApprovedPublicBrowserUrl(
   raw: string,
   allowedHosts: string[],
+  allowedPaths: string[],
   isPublicUrl: PublicBrowserUrlCheck = isPublicResearchUrl,
 ): Promise<string> {
   let url: URL;
@@ -62,6 +98,7 @@ export async function assertApprovedPublicBrowserUrl(
     throw new Error("Browser host is not approved by tenant policy: " + hostname);
   }
 
+  assertBrowserPathGrant(url.pathname, allowedPaths);
   if (!(await isPublicUrl(url.toString()))) {
     throw new Error("Browser destination did not resolve exclusively to public IP addresses.");
   }
@@ -99,6 +136,7 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
   const initialUrl = await assertApprovedPublicBrowserUrl(
     request.url,
     request.allowedHosts,
+    request.allowedPaths,
     isPublicUrl,
   );
 
@@ -143,7 +181,7 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
       }
 
       try {
-        await assertApprovedPublicBrowserUrl(target, request.allowedHosts, checkPublicHost);
+        await assertApprovedPublicBrowserUrl(target, request.allowedHosts, request.allowedPaths, checkPublicHost);
       } catch {
         return route.abort("blockedbyclient");
       }
@@ -179,6 +217,7 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
       const safeTarget = await assertApprovedPublicBrowserUrl(
         target,
         request.allowedHosts,
+        request.allowedPaths,
         checkPublicHost,
       );
       expectedNavigation = safeTarget;
@@ -189,7 +228,7 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
       });
       expectedNavigation = undefined;
       if (!response) throw new Error("Browser navigation returned no HTTP response.");
-      return assertApprovedPublicBrowserUrl(page.url(), request.allowedHosts, checkPublicHost);
+      return assertApprovedPublicBrowserUrl(page.url(), request.allowedHosts, request.allowedPaths, checkPublicHost);
     };
 
     await navigate(initialUrl);
@@ -239,7 +278,7 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
       applied.push({ type: action.type, label: action.label, applied: true });
     }
 
-    const finalUrl = await assertApprovedPublicBrowserUrl(page.url(), request.allowedHosts, checkPublicHost);
+    const finalUrl = await assertApprovedPublicBrowserUrl(page.url(), request.allowedHosts, request.allowedPaths, checkPublicHost);
     const title = (await page.title()).slice(0, 300);
     const text = (await page.locator("body").innerText({ timeout: 2_000 }).catch(() => ""))
       .slice(0, MAX_PAGE_TEXT);

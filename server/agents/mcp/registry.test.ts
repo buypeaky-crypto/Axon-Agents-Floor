@@ -50,7 +50,7 @@ function setup(
   return { root, workspaceRoot, runtime, audits };
 }
 
-function policyFor(grants: Record<string, { enabled: boolean; resources?: { paths?: string[]; repositories?: string[]; hosts?: string[] } }>): TenantToolPolicy {
+function policyFor(grants: Record<string, { enabled: boolean; resources?: { paths?: string[]; repositories?: string[]; hosts?: string[]; browserPaths?: string[] } }>): TenantToolPolicy {
   const policy = createEmptyTenantPolicy(tenantId);
   policy.agents[agentId] = grants;
   return policy;
@@ -303,7 +303,7 @@ test("browser form preparation requires its exact host grant and is scoped per a
   const setupResult = setup(policyFor({
     "browser.prepare_public_page": {
       enabled: true,
-      resources: { hosts: ["docs.example.com"] },
+      resources: { hosts: ["docs.example.com"], browserPaths: ["/contact"] },
     },
   }), {
     browserPublicUrlCheck: async () => true,
@@ -328,6 +328,7 @@ test("browser form preparation requires its exact host grant and is scoped per a
   assert.equal(result.actions, 1);
   assert.equal(received.length, 1);
   assert.deepEqual(received[0].allowedHosts, ["docs.example.com"]);
+  assert.deepEqual(received[0].allowedPaths, ["/contact"]);
 
   await assert.rejects(
     setupResult.runtime.execute("browser.prepare_public_page", {
@@ -370,4 +371,31 @@ test("browser form preparation rejects form submission and unknown action proper
     /Invalid arguments/,
   );
   assert.equal(received.length, 0);
+});
+
+
+test("browser form preparation requires a path-prefix grant in addition to a host grant", async (t) => {
+  const called: unknown[] = [];
+  const setupResult = setup(policyFor({
+    "browser.prepare_public_page": {
+      enabled: true,
+      resources: { hosts: ["docs.example.com"] },
+    },
+  }), {
+    browserPublicUrlCheck: async () => true,
+    browserInteraction: async (request) => {
+      called.push(request);
+      return { ok: true };
+    },
+  });
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+
+  await assert.rejects(
+    setupResult.runtime.execute("browser.prepare_public_page", {
+      url: "https://docs.example.com/contact",
+      actions: [{ type: "fill_text", label: "Search", value: "Axon" }],
+    }, context),
+    /path prefixes are approved/,
+  );
+  assert.equal(called.length, 0);
 });

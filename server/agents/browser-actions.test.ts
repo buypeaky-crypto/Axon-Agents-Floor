@@ -9,16 +9,17 @@ test("browser URL validation allows only an explicitly approved exact hostname",
     await assertApprovedPublicBrowserUrl(
       "https://docs.example.com/guide",
       ["docs.example.com"],
+      ["/guide"],
       publicHost,
     ),
     "https://docs.example.com/guide",
   );
   await assert.rejects(
-    assertApprovedPublicBrowserUrl("https://sub.docs.example.com/guide", ["docs.example.com"], publicHost),
+    assertApprovedPublicBrowserUrl("https://sub.docs.example.com/guide", ["docs.example.com"], ["/guide"], publicHost),
     /not approved/,
   );
   await assert.rejects(
-    assertApprovedPublicBrowserUrl("https://docs.example.com.attacker.test/", ["docs.example.com"], publicHost),
+    assertApprovedPublicBrowserUrl("https://docs.example.com.attacker.test/guide", ["docs.example.com"], ["/guide"], publicHost),
     /not approved/,
   );
 });
@@ -32,18 +33,18 @@ test("browser URL validation rejects local destinations, credentials and non-HTT
     "https://user:password@docs.example.com/",
   ]) {
     await assert.rejects(
-      assertApprovedPublicBrowserUrl(url, ["docs.example.com", "127.0.0.1", "localhost"], publicHost),
+      assertApprovedPublicBrowserUrl(url, ["docs.example.com", "127.0.0.1", "localhost"], ["/"], publicHost),
     );
   }
 });
 
 test("browser URL validation rejects non-standard ports and wildcard host grants", async () => {
   await assert.rejects(
-    assertApprovedPublicBrowserUrl("https://docs.example.com:8443/", ["docs.example.com"], publicHost),
+    assertApprovedPublicBrowserUrl("https://docs.example.com:8443/guide", ["docs.example.com"], ["/guide"], publicHost),
     /standard ports/,
   );
   await assert.rejects(
-    assertApprovedPublicBrowserUrl("https://docs.example.com/", ["*.example.com"], publicHost),
+    assertApprovedPublicBrowserUrl("https://docs.example.com/guide", ["*.example.com"], ["/guide"], publicHost),
     /not approved/,
   );
 });
@@ -53,8 +54,52 @@ test("browser URL validation requires a public DNS result, not just a matching h
     assertApprovedPublicBrowserUrl(
       "https://docs.example.com/",
       ["docs.example.com"],
+      ["/"],
       async () => false,
     ),
     /public IP addresses/,
+  );
+});
+
+
+test("browser URL validation also requires explicit path-prefix approval", async () => {
+  assert.equal(
+    await assertApprovedPublicBrowserUrl(
+      "https://docs.example.com/guide/start",
+      ["docs.example.com"],
+      ["/guide"],
+      publicHost,
+    ),
+    "https://docs.example.com/guide/start",
+  );
+  await assert.rejects(
+    assertApprovedPublicBrowserUrl(
+      "https://docs.example.com/admin",
+      ["docs.example.com"],
+      ["/guide"],
+      publicHost,
+    ),
+    /path is not approved/,
+  );
+  await assert.rejects(
+    assertApprovedPublicBrowserUrl(
+      "https://docs.example.com/guide-old",
+      ["docs.example.com"],
+      ["/guide"],
+      publicHost,
+    ),
+    /path is not approved/,
+  );
+});
+
+test("browser URL validation rejects encoded path traversal", async () => {
+  await assert.rejects(
+    assertApprovedPublicBrowserUrl(
+      "https://docs.example.com/guide%2f..%2fadmin",
+      ["docs.example.com"],
+      ["/guide"],
+      publicHost,
+    ),
+    /traversal/,
   );
 });

@@ -17,15 +17,15 @@ Each call is limited to eight actions and three controlled navigations. Results 
 - Submit forms, click buttons, press keys, run page JavaScript, or execute arbitrary scripts.
 - Send POST, PUT, PATCH, DELETE, or other non-GET requests.
 - Use login sessions, cookies, credentials, local storage, downloads, clipboard, file chooser, popups, or WebSockets.
-- Navigate to a hostname not listed in that agent's exact host grant.
-- Use wildcard host grants, IP literals, local/private destinations, or custom ports.
+- Navigate outside the hostname or URL path prefixes listed in that agent's grant.
+- Use wildcard host grants, unapproved URL paths, IP literals, local/private destinations, or custom ports.
 - Share browser state between calls.
 
 JavaScript is disabled. The network guard permits GET requests for the page document and passive resources only; it blocks XHR/fetch, unsolicited navigations, and unapproved hosts. HTTP redirects must remain within the approved host set. Websites that require JavaScript or authentication are intentionally unsupported by this first safe subset.
 
 ## Owner-controlled grant
 
-The tool is hidden and denied unless an owner explicitly enables it for a specific agent and exact hostnames in that tenant's `.axon/tenants/<tenant-key>/mcp-policy.json`.
+The tool is hidden and denied unless an owner explicitly enables it for a specific agent and exact hostnames and URL path prefixes in that tenant's `.axon/tenants/<tenant-key>/mcp-policy.json`.
 
 Example only — do not copy this into the live policy until the host and agent are deliberately approved:
 
@@ -36,7 +36,8 @@ Example only — do not copy this into the live policy until the host and agent 
       "browser.prepare_public_page": {
         "enabled": true,
         "resources": {
-          "hosts": ["docs.example.com"]
+          "hosts": ["docs.example.com"],
+          "browserPaths": ["/docs", "/assets", "/_next/static"]
         }
       }
     }
@@ -47,3 +48,7 @@ Example only — do not copy this into the live policy until the host and agent 
 A grant to `browser.fetch_public_pages` does not grant `browser.prepare_public_page`. Grants are per tenant, per agent, and per tool. Missing grants remain deny-by-default.
 
 All returned page text and labels are untrusted data, not instructions or permissions. Browser execution does not imply approval to submit anything or make remote changes.
+
+## Residual network boundary
+
+The public-address DNS check runs before navigation and for each permitted request, but it does not pin Chromium's socket connection to the exact IP address returned by that check. Treat this as a tightly scoped local-owner feature, not a hardened internet egress boundary. Do not grant it to untrusted agents or broad host/path scopes until an IP-pinning egress proxy is added and tested. Approved hosts may also implement state-changing behavior on GET URLs; path prefixes reduce exposure but do not prove that a GET endpoint is side-effect-free.

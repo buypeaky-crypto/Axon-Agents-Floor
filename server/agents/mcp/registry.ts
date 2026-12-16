@@ -35,6 +35,7 @@ export type ToolResources = {
   paths?: string[];
   repositories?: string[];
   hosts?: string[];
+  browserPaths?: string[];
 };
 
 export type ToolGrant = {
@@ -112,6 +113,7 @@ const resourcesSchema = z.object({
   paths: z.array(z.string().min(1).max(300)).max(100).optional(),
   repositories: z.array(z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)).max(100).optional(),
   hosts: z.array(z.string().min(1).max(253)).max(100).optional(),
+  browserPaths: z.array(z.string().min(1).max(500)).max(100).optional(),
 }).strict();
 
 const policySchema = z.object({
@@ -439,16 +441,20 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
       inputSchema: browserPreparationSchema,
       handler: async (input, _context, grant) => {
         const allowedHosts = grant.resources?.hosts ?? [];
+        const allowedPaths = grant.resources?.browserPaths ?? [];
         if (allowedHosts.length === 0) throw new Error("No public browser hosts are approved for this agent.");
+        if (allowedPaths.length === 0) throw new Error("No browser URL path prefixes are approved for this agent.");
         const url = await assertApprovedPublicBrowserUrl(
           String(input.url),
           allowedHosts,
+          allowedPaths,
           browserPublicUrlCheck,
         );
         return browserInteraction({
           url,
           actions: input.actions as BrowserInteractionAction[],
           allowedHosts,
+          allowedPaths,
           isPublicUrl: browserPublicUrlCheck,
         });
       },
