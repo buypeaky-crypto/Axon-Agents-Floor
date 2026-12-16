@@ -2,9 +2,26 @@
 
 Axon has 22 distinct role profiles: VelmBot (Chief of Staff), Northstar PM (Project Manager), and twenty domain specialists. Each role has its own mandate, specialist skills, tool-scope declaration, system prompt, routing weight, and output contract.
 
-## Local-only inference at $0 API cost
+## $0 inference providers
 
-The runner is restricted to **locally installed Ollama models**. It has no Groq/OpenRouter fallback, no remote model route, and no automatic paid provider switch. Before a generation it checks Ollama's local model list; the local runtime rejects cloud model tags and non-loopback endpoints.
+Axon supports local Ollama and hosted OpenRouter free inference. The hosted adapter permits only the zero-priced openrouter/free router or explicit model IDs ending in :free; paid model routes are rejected. It does not fall back to paid models. Free capacity and model availability are controlled by the provider and can change.
+
+### Hosted free inference with OpenRouter
+
+No Ollama installation is required in hosted mode. OpenRouter's Free Models Router selects from free models and filters for request capabilities such as tool calling.
+
+```powershell
+$env:AXON_MODEL_PROVIDER = "openrouter"
+$env:OPENROUTER_API_KEY = (New-Object System.Net.NetworkCredential("", (Read-Host "OpenRouter API key" -AsSecureString))).Password
+$env:AXON_TENANT_ID = "local-owner"
+npm run agents:run -- "Review Axons architecture and identify its three highest-priority risks."
+```
+
+The API key stays in the process environment; do not commit it, paste it into chat, or place it in frontend code. The free-model allowance is rate-limited (currently 20 requests per minute and 50 per day for free variants without purchased credits). An Axon team task uses several model requests, so reserve this tier for development and early validation.
+
+### Local Ollama inference
+
+Set AXON_MODEL_PROVIDER=ollama (or leave it unset) to use only locally installed models. There is no automatic cloud fallback in local mode. Before a generation it checks Ollama's local model list; the local runtime rejects cloud model tags and non-loopback endpoints.
 
 ```powershell
 ollama pull qwen3:4b

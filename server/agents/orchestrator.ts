@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
 import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
+import { getOpenRouterFreeConfig } from "./hosted-runtime.ts";
 import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 import { createLocalMcpToolRuntime, toOpenAIToolDefinitions, type TenantMcpToolRuntime, type ToolExecutionContext } from "./mcp/registry.ts";
@@ -37,20 +38,37 @@ async function callModel(
   userPrompt: string,
   toolRuntime?: TenantMcpToolRuntime,
   toolContext?: ToolExecutionContext,
-): Promise<string> {
-  const config = getLocalOllamaConfig(modelId);
+): Promise<{ answer: string; modelUsed: string }> {
+  const provider = (process.env.AXON_MODEL_PROVIDER || "ollama").trim().toLowerCase();
+  let model: string;
+  let chatCompletionsUrl: string;
+  let headers: Record<string, string>;
 
-  const tagsResponse = await fetch(config.tagsUrl, {
-    method: "GET",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!tagsResponse.ok) {
-    throw new Error("Local Ollama is unavailable (HTTP " + tagsResponse.status + "). Start Ollama and pull the selected model.");
-  }
-  const tagsPayload = await tagsResponse.json() as { models?: { name?: string; model?: string }[] };
-  const installedModels = (tagsPayload.models ?? []).flatMap((item) => [item.name, item.model]).filter(Boolean);
-  if (!installedModels.includes(config.model)) {
-    throw new Error('Model "' + config.model + '" is not installed locally. Run: ollama pull ' + config.model);
+  if (provider === "openrouter") {
+    const config = getOpenRouterFreeConfig();
+    model = config.model;
+    chatCompletionsUrl = config.chatCompletionsUrl;
+    headers = config.headers;
+  } else if (provider === "ollama") {
+    const config = getLocalOllamaConfig(modelId);
+    model = config.model;
+    chatCompletionsUrl = config.chatCompletionsUrl;
+    headers = { "Content-Type": "application/json" };
+
+    const tagsResponse = await fetch(config.tagsUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!tagsResponse.ok) {
+      throw new Error("Local Ollama is unavailable (HTTP " + tagsResponse.status + "). Start Ollama and pull the selected model.");
+    }
+    const tagsPayload = await tagsResponse.json() as { models?: { name?: string; model?: string }[] };
+    const installedModels = (tagsPayload.models ?? []).flatMap((item) => [item.name, item.model]).filter(Boolean);
+    if (!installedModels.includes(config.model)) {
+      throw new Error('Model "' + config.model + '" is not installed locally. Run: ollama pull ' + config.model);
+    }
+  } else {
+    throw new Error('Unsupported AXON_MODEL_PROVIDER "' + provider + '". Supported providers: ollama, openrouter.');
   }
 
   const timeoutMs = Math.min(
@@ -68,11 +86,9 @@ async function callModel(
   let toolCallsUsed = 0;
 
   for (let round = 0; round < maxRounds; round += 1) {
-    // Omit tools on the final round so the model must synthesize rather than
-    // continue an unbounded action loop.
     const exposeTools = round < maxRounds - 1 && toolCallsUsed < maxToolCalls;
     const requestBody: Record<string, unknown> = {
-      model: config.model,
+      model,
       temperature: 0.2,
       max_tokens: 1400,
       stream: false,
@@ -80,16 +96,20 @@ async function callModel(
     };
     if (exposeTools && openAITools.length > 0) requestBody.tools = openAITools;
 
-    const response = await fetch(config.chatCompletionsUrl, {
+    const response = await fetch(chatCompletionsUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(requestBody),
     });
     const responseText = await response.text();
-    if (!response.ok) throw new Error("Local Ollama returned HTTP " + response.status + ": " + responseText.slice(0, 240));
+    if (!response.ok) {
+      const providerName = provider === "openrouter" ? "OpenRouter" : "Local Ollama";
+      throw new Error(providerName + " returned HTTP " + response.status + ": " + responseText.slice(0, 240));
+    }
 
     let payload: {
+      model?: string;
       choices?: {
         message?: {
           content?: string | null;
@@ -102,15 +122,15 @@ async function callModel(
       }[];
     };
     try { payload = JSON.parse(responseText) as typeof payload; }
-    catch { throw new Error("Local Ollama returned a non-JSON response."); }
+    catch { throw new Error("The inference provider returned a non-JSON response."); }
 
     const message = payload.choices?.[0]?.message;
-    if (!message) throw new Error("Local Ollama returned no assistant message.");
+    if (!message) throw new Error("The inference provider returned no assistant message.");
     const requestedCalls = message.tool_calls ?? [];
     if (requestedCalls.length === 0) {
       const answer = message.content?.trim();
-      if (!answer) throw new Error("Local Ollama returned an empty answer.");
-      return answer;
+      if (!answer) throw new Error("The inference provider returned an empty answer.");
+      return { answer, modelUsed: payload.model?.trim() || model };
     }
     if (!toolRuntime || !toolContext) {
       throw new Error("The model requested a tool but no tenant tool runtime is available.");
@@ -168,7 +188,7 @@ async function callModel(
     }
   }
 
-  throw new Error("Local Ollama did not produce a final response within the bounded tool-call loop.");
+  throw new Error("The inference provider did not produce a final response within the bounded tool-call loop.");
 }
 
 async function runAgent(
@@ -194,7 +214,7 @@ async function runAgent(
   for (const modelId of [agent.model.primary, ...agent.model.fallback]) {
     try {
       const toolContext = toolRuntime && tenantId ? { tenantId, agentId: agent.id, runId: runId ?? "local-run" } : undefined;
-      const contribution = await callModel(modelId, agent.systemPrompt, userPrompt, toolRuntime, toolContext);
+      const modelResult = await callModel(modelId, agent.systemPrompt, userPrompt, toolRuntime, toolContext);
       return {
         agentId: agent.id,
         name: agent.name,
@@ -202,9 +222,9 @@ async function runAgent(
         discipline: agent.discipline,
         weight: agent.weight,
         status: "completed",
-        modelUsed: modelId,
+        modelUsed: modelResult.modelUsed,
         latencyMs: Date.now() - startedAt,
-        contribution,
+        contribution: modelResult.answer,
       };
     } catch (error) {
       lastError = error instanceof Error ? error.message : "Unknown model error.";
