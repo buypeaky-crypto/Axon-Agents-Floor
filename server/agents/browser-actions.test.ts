@@ -43,7 +43,7 @@ test("browser URL validation rejects local destinations, credentials and non-HTT
 test("browser URL validation rejects non-standard ports and wildcard host grants", async () => {
   await assert.rejects(
     assertApprovedPublicBrowserUrl("https://docs.example.com:8443/guide", ["docs.example.com"], ["/guide"], publicHost),
-    /standard ports/,
+    /port 443/,
   );
   await assert.rejects(
     assertApprovedPublicBrowserUrl("https://docs.example.com/guide", ["*.example.com"], ["/guide"], publicHost),
