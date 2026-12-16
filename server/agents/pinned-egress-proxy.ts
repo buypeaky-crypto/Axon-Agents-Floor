@@ -48,6 +48,17 @@ function normalizeHost(host: string): string {
   return host.trim().toLowerCase().replace(/\.$/, "");
 }
 
+function isAllowedDnsHostname(hostname: string): boolean {
+  const host = normalizeHost(hostname);
+  const labels = host.split(".");
+  if (labels.length < 2 || labels.some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) {
+    return false;
+  }
+  return !["localhost", "local", "internal", "lan", "test", "invalid"].some(
+    (suffix) => host === suffix || host.endsWith("." + suffix),
+  );
+}
+
 function defaultResolve(hostname: string): Promise<ResolvedAddress[]> {
   return lookup(hostname, { all: true, verbatim: true });
 }
@@ -64,10 +75,9 @@ export async function resolvePinnedPublicAddress(
 ): Promise<ResolvedAddress> {
   const normalized = normalizeHost(hostname);
   if (
-    !normalized ||
+    !isAllowedDnsHostname(normalized) ||
     normalized.length > 253 ||
-    isIP(normalized) !== 0 ||
-    normalized.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+    isIP(normalized) !== 0
   ) {
     throw new Error("Pinned egress requires a valid public DNS hostname, not an IP literal.");
   }
@@ -90,10 +100,9 @@ export function parsePinnedConnectAuthority(authority: string, allowedHosts: str
   }
   const hostname = normalizeHost(authority.slice(0, -4));
   if (
-    !hostname ||
+    !isAllowedDnsHostname(hostname) ||
     hostname.length > 253 ||
-    isIP(hostname) !== 0 ||
-    hostname.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+    isIP(hostname) !== 0
   ) {
     throw new Error("Pinned egress CONNECT authority is invalid.");
   }
