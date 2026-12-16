@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertApprovedPublicBrowserUrl } from "./browser-actions.ts";
+import { parsePinnedConnectAuthority, resolvePinnedPublicAddress } from "./pinned-egress-proxy.ts";
 
 const publicHost = async () => true;
 
@@ -102,4 +103,66 @@ test("browser URL validation rejects encoded path traversal", async () => {
     ),
     /traversal/,
   );
+});
+
+
+test("pinned egress accepts only exact approved host CONNECT requests on HTTPS port 443", () => {
+  assert.equal(parsePinnedConnectAuthority("docs.example.com:443", ["docs.example.com"]), "docs.example.com");
+  assert.equal(parsePinnedConnectAuthority("DOCS.EXAMPLE.COM.:443", ["docs.example.com"]), "docs.example.com");
+  for (const authority of [
+    "docs.example.com:80",
+    "sub.docs.example.com:443",
+    "docs.example.com.attacker.test:443",
+    "127.0.0.1:443",
+    "localhost:443",
+    "docs.example.com:443@attacker.test",
+    "[2606:4700:4700::1111]:443",
+    "docs.example.com",
+  ]) {
+    assert.throws(() => parsePinnedConnectAuthority(authority, ["docs.example.com"]));
+  }
+});
+
+test("pinned egress resolves a host once and returns the exact validated IP to connect", async () => {
+  const resolved = await resolvePinnedPublicAddress("docs.example.com", async (hostname) => {
+    assert.equal(hostname, "docs.example.com");
+    return [
+      { address: "93.184.216.34", family: 4 },
+      { address: "2606:4700:4700::1111", family: 6 },
+    ];
+  });
+  assert.deepEqual(resolved, { address: "93.184.216.34", family: 4 });
+});
+
+test("pinned egress rejects the entire DNS answer set if any answer is not public", async () => {
+  await assert.rejects(
+    resolvePinnedPublicAddress("docs.example.com", async () => [
+      { address: "93.184.216.34", family: 4 },
+      { address: "10.0.0.8", family: 4 },
+    ]),
+    /non-public address set/,
+  );
+  await assert.rejects(
+    resolvePinnedPublicAddress("docs.example.com", async () => [
+      { address: "2606:4700:4700::1111", family: 6 },
+      { address: "3fff::1", family: 6 },
+    ]),
+    /non-public address set/,
+  );
+  await assert.rejects(
+    resolvePinnedPublicAddress("docs.example.com", async () => []),
+    /empty or non-public address set/,
+  );
+});
+
+test("pinned egress rejects malformed hostnames and IP literals before DNS lookup", async () => {
+  let lookupCalls = 0;
+  const resolver = async () => {
+    lookupCalls += 1;
+    return [{ address: "93.184.216.34", family: 4 }];
+  };
+  for (const hostname of ["127.0.0.1", "localhost", "*.example.com", "bad..example.com"]) {
+    await assert.rejects(resolvePinnedPublicAddress(hostname, resolver));
+  }
+  assert.equal(lookupCalls, 0);
 });
