@@ -3,6 +3,50 @@ import test from "node:test";
 import { agentRegistry, SPECIALIST_COUNT, TEAM_LEADERS } from "./registry.ts";
 import { routeTask } from "./router.ts";
 
+test("identity, status, and permissions questions route directly to VelmBot", () => {
+  const result = routeTask(
+    "Introduce yourself as VelmBot. Confirm the inference model and explain your current tool permissions.",
+  );
+  assert.equal(result.routeMode, "direct");
+  assert.deepEqual(result.selectedAgents, []);
+  assert.deepEqual(result.weightedScores, {});
+  assert.equal(result.coordinatorId, "velmbot");
+  assert.match(result.reason, /no PM or specialist fan-out/i);
+});
+
+test("common coordinator introspection prompts do not trigger specialist keyword routing", () => {
+  for (const prompt of [
+    "Who are you?",
+    "What model are you using?",
+    "Is Axon running?",
+    "Give me a status check.",
+    "What tools do you have access to?",
+    "What are your current permissions?",
+  ]) {
+    const result = routeTask(prompt);
+    assert.equal(result.routeMode, "direct", prompt);
+    assert.deepEqual(result.selectedAgents, [], prompt);
+  }
+});
+
+test("actionable permission and payment work keeps the team workflow", () => {
+  const permissionWork = routeTask("Implement role-based permissions and add regression tests.");
+  assert.equal(permissionWork.routeMode, "team");
+  assert.ok(permissionWork.selectedAgents.includes("security-assay"));
+  assert.ok(permissionWork.selectedAgents.includes("qa-nadir"));
+
+  const paymentStatusWork = routeTask("Implement a payment status endpoint.");
+  assert.equal(paymentStatusWork.routeMode, "team");
+  assert.equal(paymentStatusWork.isPayTask, true);
+  assert.ok(paymentStatusWork.selectedAgents.includes("security-assay"));
+});
+
+test("explicit specialist overrides bypass the direct coordinator shortcut", () => {
+  const result = routeTask("What are your permissions?", ["security"]);
+  assert.equal(result.routeMode, "team");
+  assert.ok(result.selectedAgents.includes("security-assay"));
+});
+
 test("registry has 20+ distinct specialists and weights total one", () => {
   assert.ok(SPECIALIST_COUNT >= 20);
   assert.equal(Object.keys(agentRegistry).length, 22);

@@ -404,6 +404,80 @@ export async function runWeightedOrchestrator(
   const tenantId = process.env.AXON_TENANT_ID?.trim();
   const toolRuntime = tenantId ? createLocalMcpToolRuntime(tenantId) : undefined;
 
+  if (checkpoint.routerDecision.routeMode === "direct") {
+    const provider = (process.env.AXON_MODEL_PROVIDER || "ollama").trim().toLowerCase();
+    const configuredModel = provider === "openrouter"
+      ? (process.env.AXON_OPENROUTER_MODEL?.trim() || "openrouter/free")
+      : agentRegistry.velmbot.model.primary;
+    const grantedTools = tenantId && toolRuntime
+      ? toolRuntime.listTools({ tenantId, agentId: "velmbot", runId: checkpoint.id })
+      : [];
+    const permissionFact = !tenantId || !toolRuntime
+      ? "No tenant-scoped MCP runtime is configured; no MCP tools are available to this run."
+      : grantedTools.length
+        ? "Tenant policy grants these MCP tools to VelmBot: " + grantedTools.map((tool) => tool.name).join(", ") + "."
+        : "The loaded tenant MCP policy grants no MCP tools to VelmBot.";
+
+    const runtimeFacts = [
+      "TRUSTED AXON RUNTIME FACTS (source: this process and the loaded tenant policy):",
+      "Agent identity: velmbot (VelmBot, Chief of Staff).",
+      "Inference provider: " + provider + ".",
+      "Configured model route: " + configuredModel + ". The actual model selected for this response will be reported by the inference provider after completion.",
+      permissionFact,
+      "Safety: this introspection path does not attach tools to the model and cannot execute tool calls.",
+      "Routing: direct coordinator path; Project Manager, specialists, public-page collection, and synthesis stages are skipped.",
+    ].join("\n");
+
+    const coordinator = await runLeadershipStep(
+      checkpoint,
+      "intake",
+      agentRegistry.velmbot,
+      runtimeFacts,
+      "Answer the user's identity, status, or permission question directly as VelmBot. Use only the trusted runtime facts supplied in context for claims about the current provider, model route, and tool grants. Do not invent access, capabilities, tool grants, actions, or system health. Do not delegate, create a project plan, or ask the Project Manager for input. Keep the answer concise.",
+      undefined,
+      undefined,
+    );
+
+    const directAnswer = [
+      coordinator.contribution ?? "",
+      "### Runtime-verified details",
+      "Execution path: direct VelmBot; Project Manager and specialist stages were not run.",
+      "Inference model reported by the provider: " + (coordinator.modelUsed ?? "not reported") + ".",
+      permissionFact,
+      "No MCP tools were attached to or executed during this introspection request.",
+    ].filter(Boolean).join("\n\n");
+
+    const result: WeightedMergeResult = {
+      id: checkpoint.id,
+      input: task,
+      routerDecision: checkpoint.routerDecision,
+      leadershipSteps: [coordinator],
+      specialistRuns: [],
+      synthesis: directAnswer,
+      evaluationStatus: "not-run",
+      adapterPack: {
+        schemaVersion: "axon-specialist-pack/2",
+        artifactKind: "prompt-and-skill-specialist-pack",
+        agentIds: ["velmbot"],
+        weights: { velmbot: agentRegistry.velmbot.weight },
+        trainedWeightsIncluded: false,
+        experienceStandard: "five-year-practitioner",
+        evaluationStatus: "not-run",
+      },
+      created_at: checkpoint.created_at,
+    };
+
+    mkdirSync(RUN_DIRECTORY, { recursive: true });
+    writeFileSync(
+      resolve(RUN_DIRECTORY, `${result.id}.axonwgt.json`),
+      JSON.stringify(result, null, 2),
+      "utf8",
+    );
+    checkpoint.status = "completed";
+    saveCheckpoint(checkpoint);
+    return result;
+  }
+
   if (checkpoint.researchContext === undefined) {
     checkpoint.researchContext = await collectPublicPageContext(task);
     saveCheckpoint(checkpoint);

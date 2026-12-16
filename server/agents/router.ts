@@ -27,8 +27,42 @@ const KEYWORDS: Record<string, string[]> = {
 const PAY_TASK = /\b(payment|payments|pay|invoice|checkout|billing|refund|wallet|payout|transaction)\b/i;
 const WORKER_IDS = Object.keys(agentRegistry).filter((id) => !(TEAM_LEADERS as readonly string[]).includes(id));
 
+const DIRECT_INTROSPECTION_PATTERNS = [
+  /\b(?:who are you|introduce yourself|identify yourself|what(?:'s| is) your name|inference model|what model (?:are you|do you use|are you using)|which model (?:are you|do you use))\b/i,
+  /\b(?:status check|health check|runtime status|system status|current status|your status|are you (?:currently )?(?:running|online|available)|is axon (?:currently )?(?:running|online|healthy)|what(?:'s| is) (?:the )?(?:current )?(?:runtime )?status)\b/i,
+  /\b(?:tool permissions?|current permissions?|your permissions?|what (?:are|is) your (?:current )?(?:tool )?permissions?|what tools (?:can you|do you) (?:access|use)|what do you have access to|what access do you have|what are you allowed to do|what can you access)\b/i,
+  /^\s*(?:status|health|runtime status|system status|permissions|tool permissions)\s*[?.!]*\s*$/i,
+];
+
+const ACTION_INTENT_PATTERN = /\b(?:build|create|implement|add|fix|change|update|remove|delete|deploy|write|send|research|compare|analy[sz]e|review|test|configure|integrate|design|run|execute|investigate|audit|refactor|migrate|generate|draft|prepare|produce|plan|estimate|calculate|summarize|translate|classify|extract)\b/i;
+
+/**
+ * Narrow control-plane fast path. Explicit specialist overrides and actionable
+ * work requests always retain the normal team workflow.
+ */
+export function isDirectCoordinatorRequest(input: string, explicit?: string[]): boolean {
+  if (explicit?.length || PAY_TASK.test(input) || ACTION_INTENT_PATTERN.test(input)) return false;
+  return DIRECT_INTROSPECTION_PATTERNS.some((pattern) => pattern.test(input));
+}
+
 export function routeTask(input: string, explicit?: string[]): RouterDecision {
   const normalized = input.toLowerCase();
+
+  if (isDirectCoordinatorRequest(input, explicit)) {
+    return {
+      input,
+      keywords: [],
+      isPayTask: false,
+      coordinatorId: "velmbot",
+      projectManagerId: "project-manager",
+      selectedAgents: [],
+      weightedScores: {},
+      reason: "Direct coordinator route: identity, status, or permission introspection; no PM or specialist fan-out.",
+      forcedInjection: [],
+      routeMode: "direct",
+    };
+  }
+
   const keywords: string[] = [];
   const weightedScores: Record<string, number> = {};
 
@@ -70,5 +104,6 @@ export function routeTask(input: string, explicit?: string[]): RouterDecision {
       (isPayTask ? "; Security Assay mandatory for payment/billing work" : "") +
       (uniqueKeywords.length ? ` (matched: ${uniqueKeywords.join(", ")})` : " (general-task fallback)"),
     forcedInjection,
+    routeMode: "team",
   };
 }

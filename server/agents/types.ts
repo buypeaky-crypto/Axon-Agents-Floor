@@ -29,6 +29,8 @@ export interface RouterDecision {
   weightedScores: Record<string, number>;
   reason: string;
   forcedInjection: string[];
+  /** Direct coordinator path for simple identity/status/permission checks; optional for older checkpoints. */
+  routeMode?: "direct" | "team";
 }
 
 export interface AgentRun {
