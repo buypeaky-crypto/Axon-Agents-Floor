@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createServer as createNetServer, connect as netConnect } from "node:net";
 import { assertApprovedPublicBrowserUrl } from "./browser-actions.ts";
-import { parsePinnedConnectAuthority, resolvePinnedPublicAddress } from "./pinned-egress-proxy.ts";
+import { parsePinnedConnectAuthority, resolvePinnedPublicAddress, startPinnedEgressProxy } from "./pinned-egress-proxy.ts";
 
 const publicHost = async () => true;
 
@@ -165,4 +166,95 @@ test("pinned egress rejects malformed hostnames and IP literals before DNS looku
     await assert.rejects(resolvePinnedPublicAddress(hostname, resolver));
   }
   assert.equal(lookupCalls, 0);
+});
+
+
+function readSocketUntil(socket: import("node:net").Socket, marker: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    const cleanup = () => {
+      socket.off("data", onData);
+      socket.off("error", onError);
+      socket.off("close", onClose);
+    };
+    const onData = (chunk: Buffer) => {
+      data += chunk.toString("utf8");
+      if (data.includes(marker)) {
+        cleanup();
+        resolve(data);
+      }
+    };
+    const onError = (error: Error) => {
+      cleanup();
+      reject(error);
+    };
+    const onClose = () => {
+      cleanup();
+      reject(new Error("Proxy socket closed before the expected response arrived."));
+    };
+    socket.on("data", onData);
+    socket.once("error", onError);
+    socket.once("close", onClose);
+  });
+}
+
+test("pinned egress proxy challenges for credentials and connects to the validated IP", async (t) => {
+  const upstream = createNetServer((socket) => {
+    socket.on("data", (chunk) => socket.write(Buffer.concat([Buffer.from("echo:"), chunk])));
+  });
+  await new Promise<void>((resolve, reject) => {
+    upstream.once("error", reject);
+    upstream.listen(0, "127.0.0.1", resolve);
+  });
+  const upstreamAddress = upstream.address();
+  assert.ok(upstreamAddress && typeof upstreamAddress !== "string");
+  let connectedTarget: { address: string; family: number } | undefined;
+  const proxy = await startPinnedEgressProxy({
+    allowedHosts: ["docs.example.com"],
+    resolver: async () => [{ address: "93.184.216.34", family: 4 }],
+    connector: (target) => {
+      connectedTarget = target;
+      return netConnect({ host: "127.0.0.1", port: upstreamAddress.port });
+    },
+  });
+  const proxyAddress = new URL(proxy.proxy.server);
+  const proxyPort = Number(proxyAddress.port);
+  let unauthenticated: import("node:net").Socket | undefined;
+  let authenticated: import("node:net").Socket | undefined;
+  t.after(async () => {
+    unauthenticated?.destroy();
+    authenticated?.destroy();
+    await proxy.close();
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+  });
+
+  unauthenticated = netConnect({ host: "127.0.0.1", port: proxyPort });
+  await new Promise<void>((resolve, reject) => {
+    unauthenticated!.once("connect", resolve);
+    unauthenticated!.once("error", reject);
+  });
+  const challengePromise = readSocketUntil(unauthenticated, "Proxy-Authenticate: Basic");
+  unauthenticated.write("CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\n\\r\\n");
+  const challenge = await challengePromise;
+  assert.match(challenge, /407 Proxy Authentication Required/);
+  assert.equal(connectedTarget, undefined);
+  unauthenticated.destroy();
+
+  authenticated = netConnect({ host: "127.0.0.1", port: proxyPort });
+  await new Promise<void>((resolve, reject) => {
+    authenticated!.once("connect", resolve);
+    authenticated!.once("error", reject);
+  });
+  const authorization = Buffer.from(`${proxy.proxy.username}:${proxy.proxy.password}`).toString("base64");
+  const tunnelPromise = readSocketUntil(authenticated, "200 Connection Established");
+  authenticated.write(
+    `CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\nProxy-Authorization: Basic ${authorization}\\r\\n\\r\\n`,
+  );
+  const tunnel = await tunnelPromise;
+  assert.match(tunnel, /200 Connection Established/);
+  assert.deepEqual(connectedTarget, { address: "93.184.216.34", family: 4 });
+
+  const echoPromise = readSocketUntil(authenticated, "echo:ping");
+  authenticated.write("ping");
+  assert.match(await echoPromise, /echo:ping/);
 });
