@@ -112,7 +112,7 @@ function writeProxyError(socket: Duplex, status: number, reason: string): void {
 
 function writeProxyAuthenticationRequired(socket: Duplex): void {
   if (!socket.destroyed) {
-    socket.end("HTTP/1.1 407 Proxy Authentication Required\\r\\nProxy-Authenticate: Basic realm=\\"Axon pinned egress\\"\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n");
+    socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="Axon pinned egress"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   }
 }
 
