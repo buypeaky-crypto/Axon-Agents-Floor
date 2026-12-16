@@ -16,10 +16,19 @@
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts",
-    "test:ci": "node --test scripts/brand-check.test.mjs scripts/browser-smoke-verdict.test.mjs scripts/check-auth-invariant.test.mjs scripts/migration-plan.test.mjs scripts/preview.test.mjs scripts/sign-out-plan.test.mjs scripts/with-app-env.test.mjs scripts/write-atomic.test.mjs && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts && npm run test:agents",
+    "test:ci": "node --test scripts/brand-check.test.mjs scripts/browser-smoke-verdict.test.mjs scripts/check-auth-invariant.test.mjs scripts/migration-plan.test.mjs scripts/preview.test.mjs scripts/sign-out-plan.test.mjs scripts/with-app-env.test.mjs scripts/write-atomic.test.mjs && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts && npm run test:agents",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
+    "agents:resume": "node --experimental-strip-types server/agents/orchestrator.ts --resume",
+    "agents:eval": "npx promptfoo@latest eval -c server/agents/eval/pricing-research.promptfooconfig.yaml",
+    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts server/agents/browser-actions.test.ts server/agents/mcp/registry.test.ts server/agents/hosted-runtime.test.ts server/agents/execution-control.test.ts server/agents/diagnostics.test.ts server/agents/memory/store.test.ts server/agents/memory/cli.test.ts server/agents/specialist-review.test.ts",
+    "agents:daemon": "node scripts/agents-daemon.mjs",
+    "agents:mcp": "node --experimental-strip-types server/agents/mcp/server.ts",
+    "agents:mcp:policy": "node scripts/agents-mcp-policy.mjs",
+    "agents:inspect": "node --experimental-strip-types server/agents/diagnostics.ts",
+    "agents:memory": "node --experimental-strip-types server/agents/memory/cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
@@ -74,7 +83,8 @@
     "tw-animate-css": "^1.3.4",
     "vaul": "^1.1.2",
     "zod": "^4.4.0",
-    "zustand": "^5.0.0"
+    "zustand": "^5.0.0",
+    "@modelcontextprotocol/server": "2.5.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",

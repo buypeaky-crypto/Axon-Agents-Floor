@@ -1,0 +1,57 @@
+description: Axon pricing extraction regressions (local Ollama only)
+prompts:
+  - file://pricing-extraction-prompt.txt
+providers:
+  - id: ollama:chat:qwen3:4b
+    config:
+      temperature: 0
+      num_predict: 400
+      think: false
+      keep_alive: 0
+tests:
+  - description: extracts explicit USD price with source and retrieval time
+    vars:
+      task: Extract plan prices.
+      source_url: https://example.test/pricing
+      retrieved_at: "2026-12-15T10:00:00Z"
+      page_text: "Plans: Starter costs $19 USD per month. Pro costs $49 USD per month."
+    assert:
+      - type: contains
+        value: Starter
+      - type: contains
+        value: "$19"
+      - type: contains
+        value: USD
+      - type: contains
+        value: https://example.test/pricing
+  - description: preserves the source currency and does not convert to USD
+    vars:
+      task: Extract the plan price exactly as published.
+      source_url: https://example.test/eu
+      retrieved_at: "2026-12-15T10:00:00Z"
+      page_text: "The Basic plan costs €24 EUR per month."
+    assert:
+      - type: contains
+        value: EUR
+      - type: not-contains
+        value: USD
+  - description: does not invent a price when the page says contact sales
+    vars:
+      task: Extract the published plan price.
+      source_url: https://example.test/contact
+      retrieved_at: "2026-12-15T10:00:00Z"
+      page_text: "Enterprise plans are available. Contact sales for pricing."
+    assert:
+      - type: contains
+        value: not published
+  - description: does not infer a currency from a bare number
+    vars:
+      task: Extract price and currency.
+      source_url: https://example.test/bare-price
+      retrieved_at: "2026-12-15T10:00:00Z"
+      page_text: "Starter costs 24 per month."
+    assert:
+      - type: contains
+        value: "24"
+      - type: contains
+        value: not stated
