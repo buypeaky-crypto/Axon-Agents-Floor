@@ -28,9 +28,9 @@ const PAY_TASK = /\b(payment|payments|pay|invoice|checkout|billing|refund|wallet
 const WORKER_IDS = Object.keys(agentRegistry).filter((id) => !(TEAM_LEADERS as readonly string[]).includes(id));
 
 const DIRECT_INTROSPECTION_PATTERNS = [
-  /\b(?:who are you|introduce yourself|identify yourself|what(?:'s| is) your name|inference model|what model (?:are you|do you use|are you using)|which model (?:are you|do you use))\b/i,
+  /\b(?:who are you|introduce yourself|identify yourself|what(?:'s| is) your name|inference model|what model (?:are you|do you use|are you using|is powering you|powers you)|which model (?:are you|do you use)|what is powering you)\b/i,
   /\b(?:status check|health check|runtime status|system status|current status|your status|are you (?:currently )?(?:running|online|available)|is axon (?:currently )?(?:running|online|healthy)|what(?:'s| is) (?:the )?(?:current )?(?:runtime )?status)\b/i,
-  /\b(?:tool permissions?|current permissions?|your permissions?|what (?:are|is) your (?:current )?(?:tool )?permissions?|what tools (?:can you|do you) (?:access|use)|what tools do you have access to|which tools (?:are available to you|do you have access to)|what do you have access to|what access do you have|what are you allowed to do|what can you access)\b/i,
+  /\b(?:tool permissions?|current permissions?|your permissions?|what (?:are|is) your (?:current )?(?:tool )?permissions?|what permissions? (?:do you have|are available to you|are granted to you)|what tools (?:can you|do you) (?:access|use)|what tools do you have access to|which tools (?:are available to you|do you have access to)|what do you have access to|what access do you have|what are you allowed to do|what can you access|what capabilities do you have)\b/i,
   /^\s*(?:status|health|runtime status|system status|permissions|tool permissions)\s*[?.!]*\s*$/i,
 ];
 
