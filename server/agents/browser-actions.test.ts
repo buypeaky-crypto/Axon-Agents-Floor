@@ -217,8 +217,7 @@ test("pinned egress proxy challenges for credentials and connects to the validat
       return netConnect({ host: "127.0.0.1", port: upstreamAddress.port });
     },
   });
-  const proxyAddress = new URL(proxy.proxy.server);
-  const proxyPort = Number(proxyAddress.port);
+  const proxyPort = Number(new URL(proxy.proxy.server).port);
   let unauthenticated: import("node:net").Socket | undefined;
   let authenticated: import("node:net").Socket | undefined;
   t.after(async () => {
@@ -228,33 +227,35 @@ test("pinned egress proxy challenges for credentials and connects to the validat
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   });
 
-  unauthenticated = netConnect({ host: "127.0.0.1", port: proxyPort });
+  const unauthSocket = netConnect({ host: "127.0.0.1", port: proxyPort });
+  unauthenticated = unauthSocket;
   await new Promise<void>((resolve, reject) => {
-    unauthenticated!.once("connect", resolve);
-    unauthenticated!.once("error", reject);
+    unauthSocket.once("connect", resolve);
+    unauthSocket.once("error", reject);
   });
-  const challengePromise = readSocketUntil(unauthenticated, "Proxy-Authenticate: Basic");
-  unauthenticated.write("CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\n\\r\\n");
+  const challengePromise = readSocketUntil(unauthSocket, "Proxy-Authenticate: Basic");
+  unauthSocket.write("CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\n\\r\\n");
   const challenge = await challengePromise;
   assert.match(challenge, /407 Proxy Authentication Required/);
   assert.equal(connectedTarget, undefined);
-  unauthenticated.destroy();
+  unauthSocket.destroy();
 
-  authenticated = netConnect({ host: "127.0.0.1", port: proxyPort });
+  const authSocket = netConnect({ host: "127.0.0.1", port: proxyPort });
+  authenticated = authSocket;
   await new Promise<void>((resolve, reject) => {
-    authenticated!.once("connect", resolve);
-    authenticated!.once("error", reject);
+    authSocket.once("connect", resolve);
+    authSocket.once("error", reject);
   });
   const authorization = Buffer.from(`${proxy.proxy.username}:${proxy.proxy.password}`).toString("base64");
-  const tunnelPromise = readSocketUntil(authenticated, "200 Connection Established");
-  authenticated.write(
+  const tunnelPromise = readSocketUntil(authSocket, "200 Connection Established");
+  authSocket.write(
     `CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\nProxy-Authorization: Basic ${authorization}\\r\\n\\r\\n`,
   );
   const tunnel = await tunnelPromise;
   assert.match(tunnel, /200 Connection Established/);
   assert.deepEqual(connectedTarget, { address: "93.184.216.34", family: 4 });
 
-  const echoPromise = readSocketUntil(authenticated, "echo:ping");
-  authenticated.write("ping");
+  const echoPromise = readSocketUntil(authSocket, "echo:ping");
+  authSocket.write("ping");
   assert.match(await echoPromise, /echo:ping/);
 });
