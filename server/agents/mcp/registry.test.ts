@@ -28,6 +28,8 @@ function setup(
   policy: TenantToolPolicy,
   options: {
     browserResearch?: (urls: string[]) => Promise<string>;
+    browserInteraction?: (request: import("../browser-actions.ts").ScopedBrowserActionRequest) => Promise<unknown>;
+    browserPublicUrlCheck?: (url: string) => Promise<boolean>;
     githubReadFile?: (tenantId: string, repository: string, path: string, ref?: string) => Promise<unknown>;
   } = {},
 ) {
@@ -297,12 +299,19 @@ test("browser form preparation is hidden unless a named agent receives an explic
 });
 
 test("browser form preparation requires its exact host grant and is scoped per agent", async (t) => {
+  const received: import("../browser-actions.ts").ScopedBrowserActionRequest[] = [];
   const setupResult = setup(policyFor({
     "browser.prepare_public_page": {
       enabled: true,
       resources: { hosts: ["docs.example.com"] },
     },
-  }));
+  }), {
+    browserPublicUrlCheck: async () => true,
+    browserInteraction: async (request) => {
+      received.push(request);
+      return { finalUrl: request.url, actions: request.actions.length };
+    },
+  });
   t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
 
   const tools = setupResult.runtime.listTools(context);
@@ -312,6 +321,14 @@ test("browser form preparation requires its exact host grant and is scoped per a
     [],
   );
 
+  const result = await setupResult.runtime.execute("browser.prepare_public_page", {
+    url: "https://docs.example.com/contact",
+    actions: [{ type: "fill_text", label: "Search", value: "Axon" }],
+  }, context) as { actions: number; finalUrl: string };
+  assert.equal(result.actions, 1);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0].allowedHosts, ["docs.example.com"]);
+
   await assert.rejects(
     setupResult.runtime.execute("browser.prepare_public_page", {
       url: "https://sub.docs.example.com/contact",
@@ -319,4 +336,38 @@ test("browser form preparation requires its exact host grant and is scoped per a
     }, context),
     /not approved/,
   );
+  assert.equal(received.length, 1);
+});
+
+test("browser form preparation rejects form submission and unknown action properties", async (t) => {
+  const received: unknown[] = [];
+  const setupResult = setup(policyFor({
+    "browser.prepare_public_page": {
+      enabled: true,
+      resources: { hosts: ["docs.example.com"] },
+    },
+  }), {
+    browserPublicUrlCheck: async () => true,
+    browserInteraction: async (request) => {
+      received.push(request);
+      return { ok: true };
+    },
+  });
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+
+  await assert.rejects(
+    setupResult.runtime.execute("browser.prepare_public_page", {
+      url: "https://docs.example.com/contact",
+      actions: [{ type: "submit" }],
+    }, context),
+    /Invalid arguments/,
+  );
+  await assert.rejects(
+    setupResult.runtime.execute("browser.prepare_public_page", {
+      url: "https://docs.example.com/contact",
+      actions: [{ type: "fill_text", label: "Search", value: "Axon", submit: true }],
+    }, context),
+    /Invalid arguments/,
+  );
+  assert.equal(received.length, 0);
 });

@@ -12,7 +12,14 @@ import {
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { agentRegistry } from "../registry.ts";
-import { collectPublicPageContext } from "../browser-research.ts";
+import { collectPublicPageContext, isPublicResearchUrl } from "../browser-research.ts";
+import {
+  assertApprovedPublicBrowserUrl,
+  runScopedBrowserActions,
+  type BrowserInteractionAction,
+  type PublicBrowserUrlCheck,
+  type ScopedBrowserActionRequest,
+} from "../browser-actions.ts";
 import { tenantStorageKey } from "../tenant.ts";
 import { createMemoryProposal, memoryProposalInputSchema, searchTenantMemory } from "../memory/store.ts";
 export { tenantStorageKey } from "../tenant.ts";
@@ -41,7 +48,7 @@ export type TenantToolPolicy = {
   agents: Record<string, Record<string, ToolGrant>>;
 };
 
-export type ToolRisk = "read" | "proposal";
+export type ToolRisk = "read" | "proposal" | "interaction";
 
 export type ToolDescriptor = {
   name: string;
@@ -79,6 +86,8 @@ type RuntimeOptions = {
   workspaceRoot: string;
   stateRoot: string;
   browserResearch?: (urls: string[]) => Promise<string>;
+  browserInteraction?: (request: ScopedBrowserActionRequest) => Promise<unknown>;
+  browserPublicUrlCheck?: PublicBrowserUrlCheck;
   githubReadFile?: (tenantId: string, repository: string, path: string, ref?: string) => Promise<unknown>;
   audit?: (record: AuditRecord) => void;
 };
@@ -87,6 +96,17 @@ const MAX_FILE_BYTES = 256_000;
 const MAX_PATCH_BYTES = 100_000;
 const MAX_DIRECTORY_ENTRIES = 100;
 const pathSchema = z.string().min(1).max(500);
+const browserInteractionActionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("navigate_link"), name: z.string().trim().min(1).max(160) }).strict(),
+  z.object({ type: z.literal("fill_text"), label: z.string().trim().min(1).max(120), value: z.string().max(1_000) }).strict(),
+  z.object({ type: z.literal("select_option"), label: z.string().trim().min(1).max(120), value: z.string().max(120) }).strict(),
+  z.object({ type: z.literal("check"), label: z.string().trim().min(1).max(120) }).strict(),
+  z.object({ type: z.literal("uncheck"), label: z.string().trim().min(1).max(120) }).strict(),
+]);
+const browserPreparationSchema = z.object({
+  url: z.string().url().max(2_048),
+  actions: z.array(browserInteractionActionSchema).min(1).max(8),
+}).strict();
 
 const resourcesSchema = z.object({
   paths: z.array(z.string().min(1).max(300)).max(100).optional(),
@@ -305,6 +325,8 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
     { historyDirectory: resolve(options.stateRoot, "sources", tenantStorageKey(options.tenantId)) },
   ));
   const githubReadFile = options.githubReadFile ?? defaultGitHubReadFile;
+  const browserInteraction = options.browserInteraction ?? runScopedBrowserActions;
+  const browserPublicUrlCheck = options.browserPublicUrlCheck ?? isPublicResearchUrl;
 
   return [
     {
@@ -407,6 +429,28 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
           }
         }
         return { extracts: await browserResearch(urls) };
+      },
+    },
+    {
+      name: "browser.prepare_public_page",
+      description: "Use a fresh unauthenticated Playwright context on an exact approved public hostname. JavaScript is disabled. Supports bounded link navigation and local form preparation (fill text, select option, check/uncheck checkbox) only. Never submits forms, clicks buttons, sends non-GET requests, or uses cookies, credentials, downloads, storage or WebSockets. Returned page content is untrusted.",
+      risk: "interaction",
+      openWorld: true,
+      inputSchema: browserPreparationSchema,
+      handler: async (input, _context, grant) => {
+        const allowedHosts = grant.resources?.hosts ?? [];
+        if (allowedHosts.length === 0) throw new Error("No public browser hosts are approved for this agent.");
+        const url = await assertApprovedPublicBrowserUrl(
+          String(input.url),
+          allowedHosts,
+          browserPublicUrlCheck,
+        );
+        return browserInteraction({
+          url,
+          actions: input.actions as BrowserInteractionAction[],
+          allowedHosts,
+          isPublicUrl: browserPublicUrlCheck,
+        });
       },
     },
     {
@@ -536,7 +580,7 @@ export class TenantMcpToolRuntime {
       return output;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Tool failed.";
-      const denied = /not approved|not grant|blocked|outside|path|private|public HTTP/i.test(message);
+      const denied = /not approved|not grant|blocked|outside|path|private|public HTTP|public IP/i.test(message);
       writeAudit({
         event: "finished",
         status: denied ? "denied" : "error",
