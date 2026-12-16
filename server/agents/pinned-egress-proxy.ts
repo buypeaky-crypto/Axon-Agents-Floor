@@ -39,7 +39,7 @@ function isPublicAddress(address: string, family: number): boolean {
   // Global unicast only; exclude documentation, special-purpose, 6to4 and
   // IPv4-mapped/compatible ranges rather than treating all IPv6 as public.
   return first >= 0x2000 && first <= 0x3fff &&
-    !(first === 0x2001 && second <= 0x01ff) &&
+    !(first === 0x2001 && (second <= 0x01ff || second === 0x0db8)) &&
     first !== 0x2002 &&
     first !== 0x3fff;
 }
