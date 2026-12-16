@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { startPinnedEgressProxy } from "./pinned-egress-proxy.ts";
 import {
   isAllowedResearchMethod,
   isObviouslyUnsafeResearchUrl,
@@ -83,13 +84,13 @@ export async function assertApprovedPublicBrowserUrl(
   }
 
   if (
-    !["http:", "https:"].includes(url.protocol) ||
+    !["https:"].includes(url.protocol) ||
     url.username ||
     url.password ||
     url.port ||
     isObviouslyUnsafeResearchUrl(raw)
   ) {
-    throw new Error("Only public, credential-free HTTP(S) URLs on standard ports are allowed.");
+    throw new Error("Only public, credential-free HTTPS URLs on port 443 are allowed.");
   }
 
   const hostname = normalizeHost(url.hostname);
@@ -153,9 +154,20 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
     return pending;
   };
 
-  const browser = await chromium.launch({ headless: true, args: ["--disable-dev-shm-usage"] });
-  let context;
+  const egressProxy = await startPinnedEgressProxy({ allowedHosts: request.allowedHosts });
+  let browser: import("playwright").Browser | undefined;
+  let context: import("playwright").BrowserContext | undefined;
   try {
+    browser = await chromium.launch({
+      headless: true,
+      proxy: egressProxy.proxy,
+      // The proxy resolves and pins the destination IP. Prevent Chromium from
+      // resolving or connecting directly if the proxy is unavailable.
+      args: [
+        "--disable-dev-shm-usage",
+        "--host-resolver-rules=MAP * ~NOTFOUND,EXCLUDE 127.0.0.1",
+      ],
+    });
     context = await browser.newContext({
       javaScriptEnabled: false,
       serviceWorkers: "block",
@@ -286,6 +298,7 @@ export async function runScopedBrowserActions(request: ScopedBrowserActionReques
     return { requestedUrl: initialUrl, finalUrl, title, text, actions: applied };
   } finally {
     await context?.close().catch(() => undefined);
-    await browser.close();
+    await browser?.close().catch(() => undefined);
+    await egressProxy.close().catch(() => undefined);
   }
 }
