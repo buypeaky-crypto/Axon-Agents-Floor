@@ -26,8 +26,9 @@ export function buildQaReviewAssignment(runs: SpecialistReviewInput[]): string {
     ].join("\n"))
     .join("\n\n---\n\n");
 
-  const boundedWork = work.length > 24_000
-    ? work.slice(0, 24_000) + "\n\n[Review material truncated at 24,000 characters.]"
+  const maxReviewMaterialChars = 16_000;
+  const boundedWork = work.length > maxReviewMaterialChars
+    ? work.slice(0, maxReviewMaterialChars) + "\n\n[Review material truncated at 16,000 characters.]"
     : work || "No non-QA specialist output was selected for review.";
 
   return [
