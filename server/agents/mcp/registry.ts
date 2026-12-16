@@ -13,6 +13,9 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { agentRegistry } from "../registry.ts";
 import { collectPublicPageContext } from "../browser-research.ts";
+import { tenantStorageKey } from "../tenant.ts";
+import { createMemoryProposal, memoryProposalInputSchema, searchTenantMemory } from "../memory/store.ts";
+export { tenantStorageKey } from "../tenant.ts";
 
 export type ToolExecutionContext = {
   /** Bound by a trusted process/session launcher, never by model arguments. */
@@ -102,11 +105,6 @@ const policySchema = z.object({
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
-}
-
-export function tenantStorageKey(tenantId: string): string {
-  if (!tenantId.trim() || tenantId.length > 200) throw new Error("A valid tenant identity is required.");
-  return sha256(tenantId).slice(0, 32);
 }
 
 function parsePolicy(value: unknown, expectedTenantId: string): TenantToolPolicy {
@@ -429,6 +427,33 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
         const filePath = assertPathGrant(String(input.path), grant);
         return githubReadFile(context.tenantId, repository, filePath, input.ref as string | undefined);
       },
+    },
+    {
+      name: "memory.search",
+      description: "Search this tenant's approved Markdown memory. Read-only; never searches another tenant or pending proposals.",
+      risk: "read",
+      openWorld: false,
+      inputSchema: z.object({ query: z.string().min(2).max(300), limit: z.number().int().min(1).max(8).optional() }).strict(),
+      handler: async (input, context) => searchTenantMemory({
+        stateRoot: options.stateRoot,
+        tenantId: context.tenantId,
+        query: String(input.query),
+        limit: Number(input.limit ?? 5),
+      }),
+    },
+    {
+      name: "memory.propose",
+      description: "Submit a create, correction, or archive proposal for tenant memory. This never writes canonical memory; only the local owner approval CLI can do that.",
+      risk: "proposal",
+      openWorld: false,
+      inputSchema: memoryProposalInputSchema,
+      handler: async (input, context) => createMemoryProposal({
+        stateRoot: options.stateRoot,
+        tenantId: context.tenantId,
+        agentId: context.agentId,
+        runId: context.runId,
+        input,
+      }),
     },
   ];
 }

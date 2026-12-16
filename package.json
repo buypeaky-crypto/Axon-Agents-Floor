@@ -23,11 +23,12 @@
     "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
     "agents:resume": "node --experimental-strip-types server/agents/orchestrator.ts --resume",
     "agents:eval": "npx promptfoo@latest eval -c server/agents/eval/pricing-research.promptfooconfig.yaml",
-    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts server/agents/mcp/registry.test.ts server/agents/hosted-runtime.test.ts server/agents/execution-control.test.ts server/agents/diagnostics.test.ts",
+    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts server/agents/mcp/registry.test.ts server/agents/hosted-runtime.test.ts server/agents/execution-control.test.ts server/agents/diagnostics.test.ts server/agents/memory/store.test.ts",
     "agents:daemon": "node scripts/agents-daemon.mjs",
     "agents:mcp": "node --experimental-strip-types server/agents/mcp/server.ts",
     "agents:mcp:policy": "node scripts/agents-mcp-policy.mjs",
-    "agents:inspect": "node --experimental-strip-types server/agents/diagnostics.ts"
+    "agents:inspect": "node --experimental-strip-types server/agents/diagnostics.ts",
+    "agents:memory": "node --experimental-strip-types server/agents/memory/cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
