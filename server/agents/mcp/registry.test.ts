@@ -283,3 +283,40 @@ test("memory tools require explicit grants and expose only owner-approved notes"
     /not granted/,
   );
 });
+
+
+test("browser form preparation is hidden unless a named agent receives an explicit grant", (t) => {
+  const setupResult = setup(createEmptyTenantPolicy(tenantId));
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+
+  assert.deepEqual(setupResult.runtime.listTools(context), []);
+  assert.deepEqual(
+    setupResult.runtime.listTools({ ...context, agentId: "research-gyre" }),
+    [],
+  );
+});
+
+test("browser form preparation requires its exact host grant and is scoped per agent", async (t) => {
+  const setupResult = setup(policyFor({
+    "browser.prepare_public_page": {
+      enabled: true,
+      resources: { hosts: ["docs.example.com"] },
+    },
+  }));
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+
+  const tools = setupResult.runtime.listTools(context);
+  assert.ok(tools.some((tool) => tool.name === "browser.prepare_public_page"));
+  assert.deepEqual(
+    setupResult.runtime.listTools({ ...context, agentId: "research-gyre" }),
+    [],
+  );
+
+  await assert.rejects(
+    setupResult.runtime.execute("browser.prepare_public_page", {
+      url: "https://sub.docs.example.com/contact",
+      actions: [{ type: "fill_text", label: "Search", value: "Axon" }],
+    }, context),
+    /not approved/,
+  );
+});
