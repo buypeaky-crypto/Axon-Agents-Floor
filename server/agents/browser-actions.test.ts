@@ -234,7 +234,7 @@ test("pinned egress proxy challenges for credentials and connects to the validat
     unauthSocket.once("error", reject);
   });
   const challengePromise = readSocketUntil(unauthSocket, "Proxy-Authenticate: Basic");
-  unauthSocket.write("CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\n\\r\\n");
+  unauthSocket.write("CONNECT docs.example.com:443 HTTP/1.1\r\nHost: docs.example.com:443\r\n\r\n");
   const challenge = await challengePromise;
   assert.match(challenge, /407 Proxy Authentication Required/);
   assert.equal(connectedTarget, undefined);
@@ -249,7 +249,7 @@ test("pinned egress proxy challenges for credentials and connects to the validat
   const authorization = Buffer.from(`${proxy.proxy.username}:${proxy.proxy.password}`).toString("base64");
   const tunnelPromise = readSocketUntil(authSocket, "200 Connection Established");
   authSocket.write(
-    `CONNECT docs.example.com:443 HTTP/1.1\\r\\nHost: docs.example.com:443\\r\\nProxy-Authorization: Basic ${authorization}\\r\\n\\r\\n`,
+    `CONNECT docs.example.com:443 HTTP/1.1\r\nHost: docs.example.com:443\r\nProxy-Authorization: Basic ${authorization}\r\n\r\n`,
   );
   const tunnel = await tunnelPromise;
   assert.match(tunnel, /200 Connection Established/);
