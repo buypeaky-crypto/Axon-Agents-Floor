@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
 import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
-import { getOpenRouterFreeConfig } from "./hosted-runtime.ts";
+import { describeEmptyOpenRouterCompletion, getOpenRouterFreeConfig, getOpenRouterMaxTokens } from "./hosted-runtime.ts";
 import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 import { createLocalMcpToolRuntime, toOpenAIToolDefinitions, type TenantMcpToolRuntime, type ToolExecutionContext } from "./mcp/registry.ts";
@@ -90,7 +90,7 @@ async function callModel(
     const requestBody: Record<string, unknown> = {
       model,
       temperature: 0.2,
-      max_tokens: 1400,
+      max_tokens: provider === "openrouter" ? getOpenRouterMaxTokens() : 1400,
       stream: false,
       messages,
     };
@@ -109,10 +109,19 @@ async function callModel(
     }
 
     let payload: {
+      id?: string;
       model?: string;
+      error?: { code?: number; message?: string };
+      usage?: {
+        completion_tokens?: number;
+        completion_tokens_details?: { reasoning_tokens?: number };
+      };
       choices?: {
+        finish_reason?: string | null;
+        error?: { code?: number; message?: string };
         message?: {
-          content?: string | null;
+          content?: string | Array<{ type?: string; text?: string }> | null;
+          refusal?: string | null;
           tool_calls?: {
             id?: string;
             type?: string;
@@ -124,12 +133,35 @@ async function callModel(
     try { payload = JSON.parse(responseText) as typeof payload; }
     catch { throw new Error("The inference provider returned a non-JSON response."); }
 
-    const message = payload.choices?.[0]?.message;
-    if (!message) throw new Error("The inference provider returned no assistant message.");
+    if (payload.error?.message) {
+      throw new Error("OpenRouter reported an in-generation error: " + payload.error.message);
+    }
+    const choice = payload.choices?.[0];
+    if (choice?.error?.message) {
+      throw new Error("Inference provider reported an in-generation error: " + choice.error.message);
+    }
+    const message = choice?.message;
+    if (!message) {
+      if (provider === "openrouter") {
+        throw new Error(describeEmptyOpenRouterCompletion(payload, getOpenRouterMaxTokens()));
+      }
+      throw new Error("The inference provider returned no assistant message.");
+    }
     const requestedCalls = message.tool_calls ?? [];
     if (requestedCalls.length === 0) {
-      const answer = message.content?.trim();
-      if (!answer) throw new Error("The inference provider returned an empty answer.");
+      const content = message.content;
+      const contentText = typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content.map((part) => part?.type === "text" && typeof part.text === "string" ? part.text : "").join("")
+          : "";
+      const answer = (contentText || message.refusal || "").trim();
+      if (!answer) {
+        if (provider === "openrouter") {
+          throw new Error(describeEmptyOpenRouterCompletion(payload, getOpenRouterMaxTokens()));
+        }
+        throw new Error("The inference provider returned an empty answer.");
+      }
       return { answer, modelUsed: payload.model?.trim() || model };
     }
     if (!toolRuntime || !toolContext) {

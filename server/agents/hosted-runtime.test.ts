@@ -31,3 +31,39 @@ test("OpenRouter rejects paid model IDs in hosted free mode", () => {
 test("OpenRouter hosted mode requires a server-side API key", () => {
   assert.throws(() => getOpenRouterFreeConfig({}), /OPENROUTER_API_KEY/);
 });
+
+
+test("OpenRouter hosted output budget defaults above the old low reasoning limit", async () => {
+  const { getOpenRouterMaxTokens } = await import("./hosted-runtime.ts");
+  assert.equal(getOpenRouterMaxTokens({}), 8192);
+  assert.equal(getOpenRouterMaxTokens({ AXON_MODEL_MAX_TOKENS: "4096" }), 4096);
+});
+
+test("OpenRouter rejects unsafe or invalid output-token budgets", async () => {
+  const { getOpenRouterMaxTokens } = await import("./hosted-runtime.ts");
+  assert.throws(() => getOpenRouterMaxTokens({ AXON_MODEL_MAX_TOKENS: "200" }), /512 and 32768/);
+  assert.throws(() => getOpenRouterMaxTokens({ AXON_MODEL_MAX_TOKENS: "lots" }), /512 and 32768/);
+  assert.throws(() => getOpenRouterMaxTokens({ AXON_MODEL_MAX_TOKENS: "40000" }), /512 and 32768/);
+});
+
+test("empty reasoning responses explain the finish reason and token usage", async () => {
+  const { describeEmptyOpenRouterCompletion } = await import("./hosted-runtime.ts");
+  const message = describeEmptyOpenRouterCompletion({
+    id: "gen-test",
+    model: "provider/model:free",
+    choices: [{ finish_reason: "length" }],
+    usage: { completion_tokens: 1400, completion_tokens_details: { reasoning_tokens: 1398 } },
+  }, 8192);
+  assert.match(message, /finish_reason=length/);
+  assert.match(message, /reasoning_tokens=1398/);
+  assert.match(message, /defaults to 8192/);
+  assert.doesNotMatch(message, /reasoning text|secret content/i);
+});
+
+test("embedded OpenRouter errors are surfaced for HTTP 200 responses", async () => {
+  const { describeEmptyOpenRouterCompletion } = await import("./hosted-runtime.ts");
+  assert.match(
+    describeEmptyOpenRouterCompletion({ error: { code: 502, message: "provider unavailable" } }, 8192),
+    /code 502.*provider unavailable/i,
+  );
+});
