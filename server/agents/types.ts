@@ -53,6 +53,19 @@ export interface WeightedMergeResult {
   leadershipSteps: AgentRun[];
   specialistRuns: AgentRun[];
   synthesis: string;
+  /** Runtime counters are observational metadata, not answer-quality evaluation. */
+  runtime?: {
+    routeMode: "direct" | "team";
+    modelCallsThisInvocation: number;
+    totalModelCalls: number;
+    modelCallLimit: number;
+    invocationElapsedMs: number;
+    runTimeoutMs: number;
+    selectedSpecialists: number;
+    completedSpecialists: number;
+    failedSpecialists: number;
+    retryFailed: boolean;
+  };
   /** A model response is not proof of correctness; independent evals are not wired yet. */
   evaluationStatus: "not-run";
   adapterPack: {

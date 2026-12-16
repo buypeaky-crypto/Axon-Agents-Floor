@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
+import { createExecutionGuard, getExecutionLimits, getModelCandidates, mayRetryFailedWork, type ExecutionGuard } from "./execution-control.ts";
 import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
 import { describeEmptyOpenRouterCompletion, getOpenRouterFreeConfig, getOpenRouterMaxTokens } from "./hosted-runtime.ts";
@@ -21,6 +22,8 @@ type TeamCheckpoint = {
   specialistRuns: Record<string, AgentRun>;
   researchContext?: string;
   status: "running" | "completed";
+  /** Cumulative inference requests for this checkpoint; never reset by resume. */
+  modelCallsUsed?: number;
   created_at: string;
   updated_at: string;
 };
@@ -36,8 +39,9 @@ async function callModel(
   modelId: string,
   systemPrompt: string,
   userPrompt: string,
-  toolRuntime?: TenantMcpToolRuntime,
-  toolContext?: ToolExecutionContext,
+  toolRuntime: TenantMcpToolRuntime | undefined,
+  toolContext: ToolExecutionContext | undefined,
+  executionGuard: ExecutionGuard,
 ): Promise<{ answer: string; modelUsed: string }> {
   const provider = (process.env.AXON_MODEL_PROVIDER || "ollama").trim().toLowerCase();
   let model: string;
@@ -96,10 +100,13 @@ async function callModel(
     };
     if (exposeTools && openAITools.length > 0) requestBody.tools = openAITools;
 
+    executionGuard.claimModelCall();
+    const remainingRunMs = executionGuard.remainingMs();
+    if (remainingRunMs <= 0) throw new Error("Axon run time budget exhausted before inference.");
     const response = await fetch(chatCompletionsUrl, {
       method: "POST",
       headers,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, remainingRunMs))),
       body: JSON.stringify(requestBody),
     });
     const responseText = await response.text();
@@ -228,9 +235,10 @@ async function runAgent(
   task: string,
   context: string,
   assignment: string,
-  toolRuntime?: TenantMcpToolRuntime,
-  tenantId?: string,
-  runId?: string,
+  toolRuntime: TenantMcpToolRuntime | undefined,
+  tenantId: string | undefined,
+  runId: string | undefined,
+  executionGuard: ExecutionGuard,
 ): Promise<AgentRun> {
   const userPrompt = [
     `ORIGINAL REQUEST:\n${task}`,
@@ -243,10 +251,12 @@ async function runAgent(
 
   const startedAt = Date.now();
   let lastError = "No model route was attempted.";
-  for (const modelId of [agent.model.primary, ...agent.model.fallback]) {
+  const provider = (process.env.AXON_MODEL_PROVIDER || "ollama").trim().toLowerCase();
+  const modelCandidates = getModelCandidates(provider, agent.model.primary, agent.model.fallback);
+  for (const modelId of modelCandidates) {
     try {
       const toolContext = toolRuntime && tenantId ? { tenantId, agentId: agent.id, runId: runId ?? "local-run" } : undefined;
-      const modelResult = await callModel(modelId, agent.systemPrompt, userPrompt, toolRuntime, toolContext);
+      const modelResult = await callModel(modelId, agent.systemPrompt, userPrompt, toolRuntime, toolContext, executionGuard);
       return {
         agentId: agent.id,
         name: agent.name,
@@ -260,6 +270,7 @@ async function runAgent(
       };
     } catch (error) {
       lastError = error instanceof Error ? error.message : "Unknown model error.";
+      if (error instanceof Error && error.name === "ExecutionBudgetError") break;
     }
   }
 
@@ -284,7 +295,7 @@ function saveCheckpoint(checkpoint: TeamCheckpoint): void {
   mkdirSync(RUN_DIRECTORY, { recursive: true });
   checkpoint.updated_at = new Date().toISOString();
   const destination = checkpointPath(checkpoint.id);
-  const temporary = `${destination}.${process.pid}.tmp`;
+  const temporary = `${destination}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, JSON.stringify(checkpoint, null, 2), "utf8");
   renameSync(temporary, destination);
 }
@@ -314,13 +325,18 @@ async function runLeadershipStep(
   agent: AgentCard,
   context: string,
   assignment: string,
-  toolRuntime?: TenantMcpToolRuntime,
-  tenantId?: string,
+  toolRuntime: TenantMcpToolRuntime | undefined,
+  tenantId: string | undefined,
+  executionGuard: ExecutionGuard,
+  retryFailed: boolean,
 ): Promise<AgentRun> {
   const saved = checkpoint.leadershipSteps[key];
   if (saved?.status === "completed") return saved;
+  if (!mayRetryFailedWork(saved?.status, retryFailed)) {
+    throw new Error(`${agent.name} ${key} previously failed. Inspect the checkpoint, then pass --retry-failed to retry it intentionally.`);
+  }
 
-  const result = await runAgent(agent, checkpoint.input, context, assignment, toolRuntime, tenantId, checkpoint.id);
+  const result = await runAgent(agent, checkpoint.input, context, assignment, toolRuntime, tenantId, checkpoint.id, executionGuard);
   checkpoint.leadershipSteps[key] = result;
   checkpoint.status = "running";
   saveCheckpoint(checkpoint);
@@ -333,8 +349,10 @@ async function runLeadershipStep(
 async function runSpecialists(
   checkpoint: TeamCheckpoint,
   context: string,
-  toolRuntime?: TenantMcpToolRuntime,
-  tenantId?: string,
+  toolRuntime: TenantMcpToolRuntime | undefined,
+  tenantId: string | undefined,
+  executionGuard: ExecutionGuard,
+  retryFailed: boolean,
 ): Promise<void> {
   const ids = checkpoint.routerDecision.selectedAgents;
   let cursor = 0;
@@ -344,7 +362,8 @@ async function runSpecialists(
     Array.from({ length: workerCount }, async () => {
       while (cursor < ids.length) {
         const agentId = ids[cursor++];
-        if (checkpoint.specialistRuns[agentId]?.status === "completed") continue;
+        const previous = checkpoint.specialistRuns[agentId];
+        if (previous?.status === "completed" || !mayRetryFailedWork(previous?.status, retryFailed)) continue;
 
         const result = await runAgent(
           agentRegistry[agentId],
@@ -354,6 +373,7 @@ async function runSpecialists(
           toolRuntime,
           tenantId,
           checkpoint.id,
+          executionGuard,
         );
         checkpoint.specialistRuns[agentId] = result;
         checkpoint.status = "running";
@@ -367,7 +387,9 @@ export async function runWeightedOrchestrator(
   input: string,
   explicit?: string[],
   resumeRunId?: string,
+  retryFailed = false,
 ): Promise<WeightedMergeResult> {
+  if (retryFailed && !resumeRunId) throw new Error("--retry-failed is only valid when resuming a saved run.");
   let task = input.trim();
   let checkpoint: TeamCheckpoint;
 
@@ -395,12 +417,21 @@ export async function runWeightedOrchestrator(
       specialistRuns: {},
       researchContext: "",
       status: "running",
+      modelCallsUsed: 0,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
     saveCheckpoint(checkpoint);
   }
 
+  const executionGuard = createExecutionGuard({
+    limits: getExecutionLimits(),
+    initialModelCalls: checkpoint.modelCallsUsed ?? 0,
+    onModelCall: (totalUsed) => {
+      checkpoint.modelCallsUsed = totalUsed;
+      saveCheckpoint(checkpoint);
+    },
+  });
   const tenantId = process.env.AXON_TENANT_ID?.trim();
   const toolRuntime = tenantId ? createLocalMcpToolRuntime(tenantId) : undefined;
 
@@ -436,6 +467,8 @@ export async function runWeightedOrchestrator(
       "Answer the user's identity, status, or permission question directly as VelmBot. Use only the trusted runtime facts supplied in context for claims about the current provider, model route, and tool grants. Do not invent access, capabilities, tool grants, actions, or system health. Do not delegate, create a project plan, or ask the Project Manager for input. Keep the answer concise.",
       undefined,
       undefined,
+      executionGuard,
+      retryFailed,
     );
 
     const directAnswer = [
@@ -454,6 +487,18 @@ export async function runWeightedOrchestrator(
       leadershipSteps: [coordinator],
       specialistRuns: [],
       synthesis: directAnswer,
+      runtime: {
+        routeMode: "direct",
+        modelCallsThisInvocation: executionGuard.snapshot().modelCallsThisInvocation,
+        totalModelCalls: checkpoint.modelCallsUsed ?? 0,
+        modelCallLimit: executionGuard.snapshot().modelCallLimit,
+        invocationElapsedMs: executionGuard.snapshot().elapsedMs,
+        runTimeoutMs: executionGuard.snapshot().runTimeoutMs,
+        selectedSpecialists: 0,
+        completedSpecialists: 0,
+        failedSpecialists: 0,
+        retryFailed,
+      },
       evaluationStatus: "not-run",
       adapterPack: {
         schemaVersion: "axon-specialist-pack/2",
@@ -492,6 +537,8 @@ export async function runWeightedOrchestrator(
     "Act as Chief of Staff. Frame the outcome, urgency, constraints, risks, and definition of success. Identify the smallest useful team. Do not solve the task yet. Return a concise decision brief.",
     toolRuntime,
     tenantId,
+    executionGuard,
+    retryFailed,
   );
 
   const plan = await runLeadershipStep(
@@ -502,12 +549,14 @@ export async function runWeightedOrchestrator(
     `Turn the Chief of Staff brief into a delivery plan. Define scope, work packages and assignments for: ${checkpoint.routerDecision.selectedAgents.join(", ")}. Include dependencies, acceptance criteria, assumptions, blockers, and approval gates. Do not claim work is complete.`,
     toolRuntime,
     tenantId,
+    executionGuard,
+    retryFailed,
   );
 
   const context = ["SUPPLIED PUBLIC PAGE EXTRACTS:", sourceContext, "CHIEF OF STAFF BRIEF:", intake.contribution ?? "", "PROJECT PLAN:", plan.contribution ?? ""].join(
     "\n\n",
   );
-  await runSpecialists(checkpoint, context, toolRuntime, tenantId);
+  await runSpecialists(checkpoint, context, toolRuntime, tenantId, executionGuard, retryFailed);
 
   const specialistReport = checkpoint.routerDecision.selectedAgents
     .map((id) => {
@@ -527,10 +576,15 @@ export async function runWeightedOrchestrator(
     "Synthesize the team output into one decision-ready response. Distinguish verified facts, assumptions, proposals, and unresolved blockers. Resolve disagreements explicitly. Prioritize next actions. Never state that an action was executed without verifiable evidence.",
     toolRuntime,
     tenantId,
+    executionGuard,
+    retryFailed,
   );
 
   const specialistRuns = checkpoint.routerDecision.selectedAgents.map((id) => checkpoint.specialistRuns[id]);
   const allIds = [...new Set(["velmbot", "project-manager", ...checkpoint.routerDecision.selectedAgents])];
+  const completedSpecialists = specialistRuns.filter((run) => run.status === "completed").length;
+  const failedSpecialists = specialistRuns.filter((run) => run.status === "failed").length;
+  const executionSnapshot = executionGuard.snapshot();
   const result: WeightedMergeResult = {
     id: checkpoint.id,
     input: task,
@@ -538,6 +592,18 @@ export async function runWeightedOrchestrator(
     leadershipSteps: [intake, plan, synthesis],
     specialistRuns,
     synthesis: synthesis.contribution ?? "",
+    runtime: {
+      routeMode: "team",
+      modelCallsThisInvocation: executionSnapshot.modelCallsThisInvocation,
+      totalModelCalls: checkpoint.modelCallsUsed ?? 0,
+      modelCallLimit: executionSnapshot.modelCallLimit,
+      invocationElapsedMs: executionSnapshot.elapsedMs,
+      runTimeoutMs: executionSnapshot.runTimeoutMs,
+      selectedSpecialists: specialistRuns.length,
+      completedSpecialists,
+      failedSpecialists,
+      retryFailed,
+    },
     evaluationStatus: "not-run",
     adapterPack: {
       schemaVersion: "axon-specialist-pack/2",
@@ -566,13 +632,18 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("/orchestrator.ts")) {
   const args = process.argv.slice(2);
   if (args[0] === "--help" || args[0] === "-h") {
     process.stdout.write(
-      "Usage:\n  npm run agents:run -- \"Describe a task\"\n  npm run agents:run -- --resume <run-id>\n",
+      "Usage:\n  npm run agents:run -- \"Describe a task\"\n  npm run agents:run -- --resume <run-id> [--retry-failed]\n",
     );
   } else {
-    const resumeIndex = args.indexOf("--resume");
-    const resumeRunId = resumeIndex >= 0 ? args[resumeIndex + 1] : undefined;
-    const task = resumeIndex >= 0 ? "" : args.join(" ");
-    if (resumeIndex >= 0 && !resumeRunId) {
+    const retryFailed = args.includes("--retry-failed");
+    const filteredArgs = args.filter((arg) => arg !== "--retry-failed");
+    const resumeIndex = filteredArgs.indexOf("--resume");
+    const resumeRunId = resumeIndex >= 0 ? filteredArgs[resumeIndex + 1] : undefined;
+    const task = resumeIndex >= 0 ? "" : filteredArgs.join(" ");
+    if (retryFailed && resumeIndex < 0) {
+      process.stderr.write("--retry-failed can only be used with --resume.\n");
+      process.exitCode = 1;
+    } else if (resumeIndex >= 0 && !resumeRunId) {
       process.stderr.write("Provide the saved run ID after --resume.\n");
       process.exitCode = 1;
     } else {
@@ -580,7 +651,7 @@ if (process.argv[1]?.replaceAll("\\", "/").endsWith("/orchestrator.ts")) {
         ?.split(",")
         .map((value) => value.trim())
         .filter(Boolean);
-      runWeightedOrchestrator(task, explicit, resumeRunId)
+      runWeightedOrchestrator(task, explicit, resumeRunId, retryFailed)
         .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
         .catch((error) => {
           process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

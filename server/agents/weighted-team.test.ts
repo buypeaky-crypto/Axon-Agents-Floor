@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { agentRegistry, SPECIALIST_COUNT, TEAM_LEADERS } from "./registry.ts";
 import { routeTask } from "./router.ts";
+import { mayRetryFailedWork } from "./execution-control.ts";
 
 test("identity, status, and permissions questions route directly to VelmBot", () => {
   const result = routeTask(
@@ -12,6 +13,14 @@ test("identity, status, and permissions questions route directly to VelmBot", ()
   assert.deepEqual(result.weightedScores, {});
   assert.equal(result.coordinatorId, "velmbot");
   assert.match(result.reason, /no PM or specialist fan-out/i);
+});
+
+test("simple identity, status and permissions wording never fans out", () => {
+  for (const prompt of ["What permissions do you have?","Which tools are available to you?","What is your current runtime status?","What model is powering you?","Are you online?"]) {
+    const result = routeTask(prompt);
+    assert.equal(result.routeMode, "direct", prompt);
+    assert.deepEqual(result.selectedAgents, [], prompt);
+  }
 });
 
 test("common coordinator introspection prompts do not trigger specialist keyword routing", () => {
@@ -45,6 +54,13 @@ test("explicit specialist overrides bypass the direct coordinator shortcut", () 
   const result = routeTask("What are your permissions?", ["security"]);
   assert.equal(result.routeMode, "team");
   assert.ok(result.selectedAgents.includes("security-assay"));
+});
+
+test("failed checkpoint work is not retried unless explicitly requested", () => {
+  assert.equal(mayRetryFailedWork("failed", false), false);
+  assert.equal(mayRetryFailedWork("failed", true), true);
+  assert.equal(mayRetryFailedWork("completed", false), true);
+  assert.equal(mayRetryFailedWork(undefined, false), true);
 });
 
 test("registry has 20+ distinct specialists and weights total one", () => {
