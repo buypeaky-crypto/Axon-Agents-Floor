@@ -17,7 +17,7 @@ export type AgentFloorAssertion = {
   exp: number;
   jti: string;
   nonce: string;
-  admin?: false;
+  admin?: boolean;
 };
 
 export type AgentFloorExchange = {
