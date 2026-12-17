@@ -26,6 +26,7 @@ const SESSION_PROVIDER_ID = {
 type FlowState = {
   state: string;
   nonce: string;
+  codeVerifier: string;
   provider: AgentFloorProvider;
   redirectTo: string;
   createdAt: number;
@@ -139,16 +140,20 @@ async function exchangeCode(
   code: string,
   state: string,
   nonce: string,
-  secret: string,
+  codeVerifier: string,
+  secret?: string,
 ): Promise<unknown> {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    accept: "application/json",
+  };
+  if (secret && secret.length >= 32) {
+    headers.authorization = `Bearer ${secret}`;
+  }
   const response = await fetch(`${AGENTFLOOR_ORIGIN}/api/sso/axon/exchange`, {
     method: "POST",
-    headers: {
-      authorization: `Bearer ${secret}`,
-      "content-type": "application/json",
-      accept: "application/json",
-    },
-    body: JSON.stringify(createAgentFloorExchangeRequest(code, state, nonce)),
+    headers,
+    body: JSON.stringify(createAgentFloorExchangeRequest(code, state, nonce, codeVerifier)),
     signal: AbortSignal.timeout(12_000),
     cache: "no-store",
     redirect: "error",
@@ -192,16 +197,15 @@ export function agentFloorSso(): BetterAuthPlugin {
           },
         },
         async (ctx) => {
-          const secret = process.env.AXON_SSO_BRIDGE_SECRET?.trim();
-          if (!secret || secret.length < 32) {
-            console.error(`${LOG} AXON_SSO_BRIDGE_SECRET is not configured`);
-            errorRedirect(ctx, "sso_not_configured");
-          }
-
           const provider = ctx.query.provider;
+          const codeVerifier = randomBytes(32).toString("base64url");
+          const codeChallenge = createHash("sha256")
+            .update(codeVerifier, "utf8")
+            .digest("base64url");
           const flow: FlowState = {
             state: randomBytes(32).toString("hex"),
             nonce: randomBytes(32).toString("hex"),
+            codeVerifier,
             provider,
             redirectTo: safeReturnTo(ctx.query.callbackURL),
             createdAt: Date.now(),
@@ -212,6 +216,8 @@ export function agentFloorSso(): BetterAuthPlugin {
           url.searchParams.set("provider", provider);
           url.searchParams.set("state", flow.state);
           url.searchParams.set("nonce", flow.nonce);
+          url.searchParams.set("code_challenge", codeChallenge);
+          url.searchParams.set("code_challenge_method", "S256");
           throw ctx.redirect(url.toString());
         },
       ),
@@ -247,6 +253,8 @@ export function agentFloorSso(): BetterAuthPlugin {
           const isValidFlow =
             typeof flow.state === "string" &&
             typeof flow.nonce === "string" &&
+            typeof flow.codeVerifier === "string" &&
+            /^[A-Za-z0-9_-]{43,128}$/.test(flow.codeVerifier) &&
             (flow.provider === "google" || flow.provider === "x") &&
             typeof flow.redirectTo === "string" &&
             typeof flow.createdAt === "number" &&
@@ -262,16 +270,21 @@ export function agentFloorSso(): BetterAuthPlugin {
             errorRedirect(ctx, "sso_provider_cancelled");
           }
 
-          const secret = process.env.AXON_SSO_BRIDGE_SECRET?.trim();
-          if (!secret || secret.length < 32) {
-            await clearFlowCookie(ctx);
-            errorRedirect(ctx, "sso_not_configured");
-          }
+          const configuredSecret = process.env.AXON_SSO_BRIDGE_SECRET?.trim();
+          const secret = configuredSecret && configuredSecret.length >= 32
+            ? configuredSecret
+            : undefined;
 
           const redirectTo = flow.redirectTo;
           try {
-            const exchange = await exchangeCode(code, flow.state, flow.nonce, secret);
-            const identity = verifyAgentFloorExchange(exchange, {
+            const exchange = await exchangeCode(
+              code,
+              flow.state,
+              flow.nonce,
+              flow.codeVerifier,
+              secret,
+            );
+            const identity = await verifyAgentFloorExchange(exchange, {
               secret,
               expectedNonce: flow.nonce,
               expectedProvider: flow.provider,
