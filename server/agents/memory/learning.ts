@@ -15,6 +15,11 @@ export const houseLearningEventSchema = z.discriminatedUnion("type", [
     body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
   }).strict(),
   z.object({
+    type: z.literal("marketplace_task_completed"), ...eventBase,
+    title: z.string().trim().min(2).max(120),
+    body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
+  }).strict(),
+  z.object({
     type: z.literal("correction"), ...eventBase,
     body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
     reason: z.string().trim().min(1).max(500),
@@ -56,7 +61,7 @@ export function recordHouseLearningProposal(options: {
   if (previousProposal) {
     return {
       type: event.type,
-      kind: event.type === "listing_closed" ? "skill" : event.type === "correction" ? "instinct" : "skill-patch",
+      kind: event.type === "listing_closed" || event.type === "marketplace_task_completed" ? "skill" : event.type === "correction" ? "instinct" : "skill-patch",
       status: previousProposal.status === "pending-owner-review" ? "pending-owner-review" : "already-recorded",
       proposalId: previousProposal.id,
       ...(previousProposal.approvedMemoryId ? { memoryId: previousProposal.approvedMemoryId } : {}),
@@ -72,7 +77,7 @@ export function recordHouseLearningProposal(options: {
 
   let kind: HouseLearningResult["kind"];
   let input: Record<string, unknown>;
-  if (event.type === "listing_closed") {
+  if (event.type === "listing_closed" || event.type === "marketplace_task_completed") {
     if (skill) {
       kind = "note";
       input = {
@@ -87,7 +92,7 @@ export function recordHouseLearningProposal(options: {
         action: "create",
         title: skillMarker + event.title,
         body: event.body,
-        reason: "Create the first owner-reviewed skill from a closed listing outcome.",
+        reason: "Create the first owner-reviewed skill from a completed marketplace outcome.",
       };
     }
   } else if (event.type === "correction") {
