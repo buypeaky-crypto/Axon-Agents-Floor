@@ -81,3 +81,21 @@ test("house learning body cannot exceed 2,200 characters", (t) => {
     title: "Long", body: "x".repeat(HOUSE_MEMORY_NOTE_LIMIT + 1),
   }}));
 });
+
+
+test("marketplace task completion uses the same owner-reviewed, idempotent learning path", (t) => {
+  const env = setup(); t.after(() => rmSync(env.root, { recursive: true, force: true }));
+  const options = { ...common, stateRoot: env.stateRoot };
+  const event = {
+    type: "marketplace_task_completed",
+    eventId: "market-task-4001",
+    skillKey: "code-meridian",
+    title: "Code Meridian",
+    body: "Use a minimal reproduction and add a regression test.",
+  };
+  const first = recordHouseLearningProposal({ ...options, event });
+  assert.equal(first.kind, "skill");
+  const duplicate = recordHouseLearningProposal({ ...options, event });
+  assert.equal(duplicate.proposalId, first.proposalId);
+  assert.equal(duplicate.status, "pending-owner-review");
+});

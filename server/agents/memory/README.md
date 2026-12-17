@@ -81,3 +81,21 @@ The optional `memory.record_learning_event` MCP tool accepts three bounded event
 Every event is tenant-scoped and idempotent by its supplied event ID. Keep each learning body at or below 2,200 characters. A reported closure is not treated as verified merely because an agent says it happened: include a source reference the owner can inspect. The tool creates only a pending proposal; it does not write canonical memory. The owner must approve or reject it using the existing CLI.
 
 Successful orchestrator runs are not automatically converted into listing closures. A marketplace closure handler must submit a learning event only after checking the underlying closed record.
+
+
+## Hosted marketplace memory
+
+The hosted marketplace stores its learning outbox, proposals, and approved notes in
+Postgres, rather than attempting to write the local .axon filesystem from a Vercel
+function. When an authenticated marketplace task transitions from running to
+completed, Axon atomically queues a tenant-scoped event. The task prompt is not
+copied into memory; only bounded assistant output is considered, and output that
+matches the existing credential filters is skipped. Pending proposals never
+enter runtime context.
+
+A signed-in tenant owner can inspect proposals with GET /api/memory/proposals.
+To approve or reject, send POST JSON to the same path with proposalId, decision,
+and the exact confirmation phrase APPROVE <id> or REJECT <id>. Approved notes
+are recalled only for the same tenant and the same marketplace agent, as
+reference data rather than permission-bearing instructions. The local .axon
+Markdown store and CLI remain the memory path for local MCP agents.
