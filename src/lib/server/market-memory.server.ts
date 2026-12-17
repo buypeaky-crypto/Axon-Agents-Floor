@@ -33,13 +33,13 @@ export async function completeMarketplaceTaskWithMemory(
 
   const statement = [
     "with completed as (",
-    "  update api_tasks set status = 'completed', output = $1",
-    "  where id = $2 and user_id = $3 and status = 'running'",
+    "  update api_tasks set status = 'completed', output = $1::text",
+    "  where id = $2::text and user_id = $3::text and status = 'running'",
     "  returning id, user_id, agent_id",
     "), queued as (",
     "  insert into marketplace_memory_learning_events",
     "    (id, tenant_id, task_id, agent_id, agent_slug, agent_name, body)",
-    "  select id, user_id, id, agent_id, $4, $5, $6 from completed where $7::boolean = true",
+    "  select id, user_id, id, agent_id, $4::text, $5::text, $6::text from completed where $7::boolean = true",
     "  on conflict (tenant_id, task_id) do nothing returning id",
     ") select id from completed",
   ].join("\n");
