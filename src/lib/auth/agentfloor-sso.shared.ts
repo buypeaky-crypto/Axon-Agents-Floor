@@ -65,10 +65,12 @@ function validEmail(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length <= 320 &&
-    /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)
+    !value.includes(" ") &&
+    value.indexOf("@") > 0 &&
+    value.lastIndexOf(".") > value.indexOf("@") + 1 &&
+    !value.endsWith(".")
   );
 }
-
 /** Verify issuer, audience, nonce, provider, lifetime and HMAC before trusting claims. */
 export function verifyAgentFloorExchange(
   input: unknown,
