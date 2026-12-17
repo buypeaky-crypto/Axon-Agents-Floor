@@ -31,6 +31,8 @@ function setup(
     browserInteraction?: (request: import("../browser-actions.ts").ScopedBrowserActionRequest) => Promise<unknown>;
     browserPublicUrlCheck?: (url: string) => Promise<boolean>;
     githubReadFile?: (tenantId: string, repository: string, path: string, ref?: string) => Promise<unknown>;
+    firecrawlEnabled?: () => boolean;
+    firecrawlScrape?: (url: string, allowedHosts: string[]) => Promise<unknown>;
   } = {},
 ) {
   const root = mkdtempSync(join(tmpdir(), "axon-mcp-tools-"));

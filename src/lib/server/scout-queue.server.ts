@@ -19,7 +19,7 @@ export function scoutWakeupId(now: number | Date = Date.now()): string {
 export function isScoutWorkerAuthorized(request: Request, expectedSecret: string, production: boolean): boolean {
   if (!expectedSecret) return !production;
   const authorization = request.headers.get("authorization") ?? "";
-  const bearer = /^Bearer\\s+(.+)$/i.exec(authorization)?.[1]?.trim();
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization)?.[1]?.trim();
   const supplied = request.headers.get("x-axon-scout")
     ?? bearer
     ?? new URL(request.url).searchParams.get("secret")
