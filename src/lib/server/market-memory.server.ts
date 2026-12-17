@@ -64,6 +64,7 @@ async function createProposal(sql: Sql, event: EventRow, kind: "skill" | "note")
     type: "marketplace_task_completed", eventId: event.task_id,
     skillKey: event.agent_slug, title: event.agent_name, body: event.body,
   });
+  if (parsed.type !== "marketplace_task_completed") throw new Error("Unexpected marketplace learning event type.");
   const sourceRef = "axon-learning:marketplace_task_completed:" + parsed.eventId;
   const prefix = "[skill:" + parsed.skillKey + "] ";
   const title = kind === "skill"

@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/scout/tick")({
 
 /**
  * Default wake-up path only enqueues a durable DB job.
- * A separately scheduled POST with ?worker=1 leases and processes one job.
+ * A separately scheduled GET with ?worker=1 leases and processes one job.
  */
 async function handleTick(request: Request): Promise<Response> {
   try {

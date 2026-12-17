@@ -72,9 +72,9 @@ be committed or uploaded to a shared repository.
 
 ## House learning proposals
 
-The optional `memory.record_learning_event` MCP tool accepts three bounded event types:
+The optional `memory.record_learning_event` MCP tool accepts bounded event types:
 
-- `listing_closed`: propose the first skill for a skill key; later closures become notes.
+- `listing_closed` and `marketplace_task_completed`: propose the first skill for a skill key; later completions become notes.
 - `correction`: propose a separate instinct record.
 - `error_recovered`: propose a versioned correction to an existing skill.
 
