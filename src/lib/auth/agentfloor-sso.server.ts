@@ -1,4 +1,4 @@
-import { createAuthEndpoint } from "better-auth/api";
+import { createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
 import { getSignedCookie, parseSetCookieHeader, setSessionCookie } from "better-auth/cookies";
 import { handleOAuthUserInfo } from "better-auth/oauth2";
 import type { BetterAuthPlugin } from "better-auth";
@@ -10,6 +10,8 @@ import {
   verifyAgentFloorExchange,
   type AgentFloorProvider,
 } from "./agentfloor-sso.shared.ts";
+
+type EndpointContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 const LOG = "[agentfloor-sso]";
 const AGENTFLOOR_ORIGIN = AGENTFLOOR_ISSUER;
@@ -43,7 +45,7 @@ function safeReturnTo(value: string | undefined): string {
 }
 
 async function writeSignedFlowCookie(
-  ctx: Parameters<Parameters<typeof createAuthEndpoint>[1]>[0],
+  ctx: EndpointContext,
   flow: FlowState,
 ): Promise<void> {
   const attributes = {
@@ -69,7 +71,7 @@ async function writeSignedFlowCookie(
 }
 
 async function clearFlowCookie(
-  ctx: Parameters<Parameters<typeof createAuthEndpoint>[1]>[0],
+  ctx: EndpointContext,
 ): Promise<void> {
   const attributes = {
     path: "/",
@@ -87,7 +89,7 @@ async function clearFlowCookie(
 }
 
 async function emitSessionCookie(
-  ctx: Parameters<Parameters<typeof createAuthEndpoint>[1]>[0],
+  ctx: EndpointContext,
   sessionToken: string,
 ): Promise<void> {
   const cookie = ctx.context.authCookies.sessionToken;
@@ -129,7 +131,7 @@ async function emitSessionCookie(
   );
 }
 
-function errorRedirect(ctx: { redirect: (url: string) => Response }, code: string): never {
+function errorRedirect(ctx: EndpointContext, code: string): never {
   throw ctx.redirect(`/login?error=${encodeURIComponent(code)}`);
 }
 
@@ -208,8 +210,6 @@ export function agentFloorSso(): BetterAuthPlugin {
           url.searchParams.set("provider", provider);
           url.searchParams.set("state", flow.state);
           url.searchParams.set("nonce", flow.nonce);
-          // This is the only permitted browser redirect target from AgentFloor.
-          url.searchParams.set("redirect_uri", `${AXON_AUDIENCE}${CALLBACK_PATH}`);
           throw ctx.redirect(url.toString());
         },
       ),
@@ -265,6 +265,7 @@ export function agentFloorSso(): BetterAuthPlugin {
             errorRedirect(ctx, "sso_not_configured");
           }
 
+          let redirectTo = flow.redirectTo;
           try {
             const exchange = await exchangeCode(ctx.query.code, secret);
             const identity = verifyAgentFloorExchange(exchange, {
@@ -273,9 +274,10 @@ export function agentFloorSso(): BetterAuthPlugin {
               expectedProvider: flow.provider,
             });
 
-            const userEmail = identity.emailVerified && identity.email
-              ? identity.email
-              : syntheticEmail(identity.provider, identity.subject);
+            const userEmail =
+              identity.emailVerified && identity.email
+                ? identity.email
+                : syntheticEmail(identity.provider, identity.subject);
             const result = await handleOAuthUserInfo(ctx, {
               userInfo: {
                 id: identity.subject,
@@ -301,8 +303,6 @@ export function agentFloorSso(): BetterAuthPlugin {
 
             await setSessionCookie(ctx, result.data);
             await emitSessionCookie(ctx, result.data.session.token);
-            await clearFlowCookie(ctx);
-            throw ctx.redirect(flow.redirectTo);
           } catch (error) {
             await clearFlowCookie(ctx);
             console.error(`${LOG} callback failed`, {
@@ -310,6 +310,9 @@ export function agentFloorSso(): BetterAuthPlugin {
             });
             errorRedirect(ctx, "sso_exchange_failed");
           }
+
+          await clearFlowCookie(ctx);
+          throw ctx.redirect(redirectTo);
         },
       ),
     },
