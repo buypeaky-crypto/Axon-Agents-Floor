@@ -399,3 +399,40 @@ test("browser form preparation requires a path-prefix grant in addition to a hos
   );
   assert.equal(called.length, 0);
 });
+
+
+test("Firecrawl requires an independent per-agent grant and exact host scope", async (t) => {
+  let calls = 0;
+  const setupResult = setup(policyFor({
+    "research.firecrawl_scrape": { enabled: true, resources: { hosts: ["docs.example.com"] } },
+  }), {
+    firecrawlEnabled: () => true,
+    firecrawlScrape: async (url, hosts) => { calls += 1; return { url, hosts }; },
+  });
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+  const output = await setupResult.runtime.execute(
+    "research.firecrawl_scrape", { url: "https://docs.example.com/guide" }, context,
+  ) as { url: string; hosts: string[] };
+  assert.equal(output.url, "https://docs.example.com/guide");
+  assert.deepEqual(output.hosts, ["docs.example.com"]);
+  await assert.rejects(
+    setupResult.runtime.execute("research.firecrawl_scrape", { url: "https://other.example.com" }, context),
+    /not approved/,
+  );
+  assert.equal(calls, 1);
+});
+
+test("Firecrawl stays unavailable when its tenant grant is absent", async (t) => {
+  let calls = 0;
+  const setupResult = setup(createEmptyTenantPolicy(tenantId), {
+    firecrawlEnabled: () => true,
+    firecrawlScrape: async () => { calls += 1; return {}; },
+  });
+  t.after(() => rmSync(setupResult.root, { recursive: true, force: true }));
+  assert.equal(setupResult.runtime.listTools(context).some((tool) => tool.name === "research.firecrawl_scrape"), false);
+  await assert.rejects(
+    setupResult.runtime.execute("research.firecrawl_scrape", { url: "https://docs.example.com" }, context),
+    /not granted/,
+  );
+  assert.equal(calls, 0);
+});

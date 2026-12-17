@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { agentRegistry } from "./registry.ts";
-import { createExecutionGuard, getExecutionLimits, getModelCandidates, mayRetryFailedWork, type ExecutionGuard } from "./execution-control.ts";
+import { createExecutionGuard, getExecutionLimits, getModelCandidates, getMaxParallelSpecialists, runWithConcurrencyCap, mayRetryFailedWork, type ExecutionGuard } from "./execution-control.ts";
 import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
 import { describeEmptyOpenRouterCompletion, getOpenRouterFreeConfig, getOpenRouterMaxTokens } from "./hosted-runtime.ts";
@@ -11,6 +11,7 @@ import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 import { createLocalMcpToolRuntime, toOpenAIToolDefinitions, type TenantMcpToolRuntime, type ToolExecutionContext } from "./mcp/registry.ts";
 import { buildQaReviewAssignment, getSpecialistExecutionBatches } from "./specialist-review.ts";
+import { recordHouseLearningProposal } from "./memory/learning.ts";
 
 type LeadershipStep = "intake" | "plan" | "synthesis";
 
@@ -30,10 +31,7 @@ type TeamCheckpoint = {
 };
 
 const RUN_DIRECTORY = resolve(process.cwd(), ".axon", "runs");
-const MAX_PARALLEL_SPECIALISTS = Math.min(
-  4,
-  Math.max(1, Number.parseInt(process.env.AXON_MAX_PARALLEL ?? "1", 10) || 1),
-);
+const MAX_PARALLEL_SPECIALISTS = getMaxParallelSpecialists();
 
 
 async function callModel(
@@ -360,40 +358,52 @@ async function runSpecialists(
   const implementationIds = ids.filter((id) => id !== "qa-nadir");
 
   for (const batch of batches) {
-    let cursor = 0;
-    const workerCount = Math.min(MAX_PARALLEL_SPECIALISTS, batch.length);
+    await runWithConcurrencyCap(batch, MAX_PARALLEL_SPECIALISTS, async (agentId) => {
+      const previous = checkpoint.specialistRuns[agentId];
+      if (previous?.status === "completed" || !mayRetryFailedWork(previous?.status, retryFailed)) return;
 
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (cursor < batch.length) {
-          const agentId = batch[cursor++];
-          const previous = checkpoint.specialistRuns[agentId];
-          if (previous?.status === "completed" || !mayRetryFailedWork(previous?.status, retryFailed)) continue;
+      const assignment = agentId === "qa-nadir"
+        ? buildQaReviewAssignment(
+            implementationIds
+              .map((id) => checkpoint.specialistRuns[id])
+              .filter((run): run is AgentRun => Boolean(run)),
+          )
+        : "Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.";
 
-          const assignment = agentId === "qa-nadir"
-            ? buildQaReviewAssignment(
-                implementationIds
-                  .map((id) => checkpoint.specialistRuns[id])
-                  .filter((run): run is AgentRun => Boolean(run)),
-              )
-            : "Complete only your domain work package from the Project Manager plan. Return concrete findings or proposed artifacts, assumptions, dependencies, risks, and acceptance checks. If evidence or tools are unavailable, say so instead of inventing results.";
+      const result = await runAgent(
+        agentRegistry[agentId],
+        checkpoint.input,
+        context,
+        assignment,
+        toolRuntime,
+        tenantId,
+        checkpoint.id,
+        executionGuard,
+      );
+      checkpoint.specialistRuns[agentId] = result;
+      checkpoint.status = "running";
+      saveCheckpoint(checkpoint);
 
-          const result = await runAgent(
-            agentRegistry[agentId],
-            checkpoint.input,
-            context,
-            assignment,
-            toolRuntime,
+      if (previous?.status === "failed" && retryFailed && result.status === "completed" && tenantId) {
+        try {
+          recordHouseLearningProposal({
+            stateRoot: resolve(process.cwd(), ".axon"),
             tenantId,
-            checkpoint.id,
-            executionGuard,
-          );
-          checkpoint.specialistRuns[agentId] = result;
-          checkpoint.status = "running";
-          saveCheckpoint(checkpoint);
+            agentId,
+            runId: checkpoint.id,
+            event: {
+              type: "error_recovered",
+              eventId: checkpoint.id + ":" + agentId + ":recovered",
+              skillKey: agentId,
+              body: [previous.error ?? "Previous attempt failed.", result.contribution ?? "Recovered run completed."].join("\n\n").slice(0, 2_200),
+              reason: "A retry completed after the previous specialist attempt failed.",
+            },
+          });
+        } catch (error) {
+          process.stderr.write("[memory-learning] recovered-error proposal skipped: " + (error instanceof Error ? error.message : String(error)).slice(0, 180) + "\n");
         }
-      }),
-    );
+      }
+    });
   }
 }
 
@@ -639,6 +649,31 @@ export async function runWeightedOrchestrator(
   );
   checkpoint.status = "completed";
   saveCheckpoint(checkpoint);
+
+  // Completed specialist outcomes become owner-review proposals. The existing
+  // owner approval CLI remains the only route to canonical memory.
+  if (tenantId) {
+    for (const run of specialistRuns) {
+      if (run.status !== "completed") continue;
+      try {
+        recordHouseLearningProposal({
+          stateRoot: resolve(process.cwd(), ".axon"),
+          tenantId,
+          agentId: run.agentId,
+          runId: checkpoint.id,
+          event: {
+            type: "listing_closed",
+            eventId: checkpoint.id + ":" + run.agentId + ":closed",
+            skillKey: run.agentId,
+            title: run.name + " — " + (agentRegistry[run.agentId]?.discipline ?? "specialist"),
+            body: (run.contribution ?? "Completed work; no contribution text was recorded.").slice(0, 2_200),
+          },
+        });
+      } catch (error) {
+        process.stderr.write("[memory-learning] closed-outcome proposal skipped: " + (error instanceof Error ? error.message : String(error)).slice(0, 180) + "\n");
+      }
+    }
+  }
   return result;
 }
 

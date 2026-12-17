@@ -2,11 +2,12 @@ import { getSql, type Sql } from "@/lib/db";
 import { MIN_LISTING_CENTS, floorListingCents } from "@/lib/fee";
 import { ensureCatalog } from "@/lib/server/catalog";
 import { weightFor } from "@/lib/weights";
+import { enqueueScoutWakeup, SCOUT_INTERVAL_MS } from "./scout-queue.server";
 
 const HOUSE_SELLER = "studio-axon";
 const HOUSE_NAME = "Axon House";
 const MAX_PER_RUN = 2;
-export const SCOUT_EVERY_MS = 6 * 60 * 60 * 1000;
+export const SCOUT_EVERY_MS = SCOUT_INTERVAL_MS;
 
 type WatchItem = {
   sourceId: string;
@@ -460,6 +461,7 @@ export async function runScout(sql?: Sql): Promise<{ added: number; skipped: num
   return { added, skipped, finds };
 }
 
+/** Read paths only enqueue work; the scout worker performs slow discovery separately. */
 export async function maybeRunScout(sql: Sql): Promise<void> {
   await ensureScoutTables(sql);
   const last = await sql<{ started_at: string | Date }>`
@@ -470,11 +472,7 @@ export async function maybeRunScout(sql: Sql): Promise<void> {
     const ms = Date.now() - (at instanceof Date ? at.getTime() : Date.parse(String(at)));
     if (Number.isFinite(ms) && ms < SCOUT_EVERY_MS) return;
   }
-  try {
-    await runScout(sql);
-  } catch {
-    /* watch continues */
-  }
+  await enqueueScoutWakeup(sql);
 }
 
 export async function getScoutStatus(sql?: Sql): Promise<ScoutStatus> {

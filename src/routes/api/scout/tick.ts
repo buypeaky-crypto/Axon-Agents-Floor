@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSql } from "@/lib/db";
 import { GuardError, guardRequest, recordAuthFailure } from "@/lib/server/guard.server";
-import { runScout } from "@/lib/server/scout.server";
+import { enqueueScoutWakeup, isScoutWorkerAuthorized } from "@/lib/server/scout-queue.server";
 
 export const Route = createFileRoute("/api/scout/tick")({
   server: {
@@ -12,24 +12,22 @@ export const Route = createFileRoute("/api/scout/tick")({
   },
 });
 
+/** Durable wake-up only: enqueue quickly, never run discovery in this request. */
 async function handleTick(request: Request): Promise<Response> {
   try {
     await guardRequest(request, "scout");
-    const expected = process.env.SCOUT_SECRET?.trim();
-    if (expected) {
-      const got = new URL(request.url).searchParams.get("secret") ?? request.headers.get("x-axon-scout") ?? "";
-      if (got !== expected) {
-        await recordAuthFailure(request, "scout");
-        return Response.json({ error: "Unauthorized." }, { status: 401 });
-      }
+    const expected = process.env.SCOUT_SECRET?.trim() ?? "";
+    if (!isScoutWorkerAuthorized(request, expected, process.env.NODE_ENV === "production")) {
+      if (expected) await recordAuthFailure(request, "scout");
+      return Response.json(
+        { error: expected ? "Unauthorized." : "Scout secret is not configured." },
+        { status: expected ? 401 : 503 },
+      );
     }
-    const sql = await getSql();
-    const result = await runScout(sql);
-    return Response.json({ ok: true, watching: true, ...result });
+    const job = await enqueueScoutWakeup(await getSql());
+    return Response.json({ ok: true, queued: true, job }, { status: 202 });
   } catch (error) {
-    if (error instanceof GuardError) {
-      return Response.json({ error: error.message }, { status: error.status });
-    }
-    return Response.json({ error: "Scout failed." }, { status: 500 });
+    if (error instanceof GuardError) return Response.json({ error: error.message }, { status: error.status });
+    return Response.json({ error: "Scout wake-up failed." }, { status: 500 });
   }
 }
