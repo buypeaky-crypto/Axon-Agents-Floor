@@ -1,7 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { randomUUID } from "node:crypto";
 import { getSql } from "@/lib/db";
 import { GuardError, guardRequest, recordAuthFailure } from "@/lib/server/guard.server";
-import { enqueueScoutWakeup, isScoutWorkerAuthorized } from "@/lib/server/scout-queue.server";
+import { runScout } from "@/lib/server/scout.server";
+import {
+  claimScoutWakeup,
+  completeScoutWakeup,
+  enqueueScoutWakeup,
+  failScoutWakeup,
+  isScoutWorkerAuthorized,
+} from "@/lib/server/scout-queue.server";
 
 export const Route = createFileRoute("/api/scout/tick")({
   server: {
@@ -12,7 +20,10 @@ export const Route = createFileRoute("/api/scout/tick")({
   },
 });
 
-/** Durable wake-up only: enqueue quickly, never run discovery in this request. */
+/**
+ * Default wake-up path only enqueues a durable DB job.
+ * A separately scheduled POST with ?worker=1 leases and processes one job.
+ */
 async function handleTick(request: Request): Promise<Response> {
   try {
     await guardRequest(request, "scout");
@@ -24,8 +35,29 @@ async function handleTick(request: Request): Promise<Response> {
         { status: expected ? 401 : 503 },
       );
     }
-    const job = await enqueueScoutWakeup(await getSql());
-    return Response.json({ ok: true, queued: true, job }, { status: 202 });
+
+    const sql = await getSql();
+    const url = new URL(request.url);
+    const workerMode = request.method === "POST" && url.searchParams.get("worker") === "1";
+
+    if (!workerMode) {
+      const job = await enqueueScoutWakeup(sql);
+      return Response.json({ ok: true, queued: true, job }, { status: 202 });
+    }
+
+    const workerId = randomUUID();
+    const job = await claimScoutWakeup(sql, workerId);
+    if (!job) return Response.json({ ok: true, idle: true });
+
+    try {
+      const result = await runScout(sql);
+      await completeScoutWakeup(sql, job.id, workerId);
+      return Response.json({ ok: true, jobId: job.id, result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await failScoutWakeup(sql, job.id, workerId, message);
+      return Response.json({ error: "Scout worker failed.", jobId: job.id }, { status: 500 });
+    }
   } catch (error) {
     if (error instanceof GuardError) return Response.json({ error: error.message }, { status: error.status });
     return Response.json({ error: "Scout wake-up failed." }, { status: 500 });

@@ -33,7 +33,7 @@ export type HouseLearningResult = {
   status: "pending-owner-review" | "already-recorded";
   proposalId?: string;
   memoryId?: string;
-  action?: "create" | "correct";
+  action?: "create" | "correct" | "archive";
 };
 
 function boundedAppend(existing: string, addition: string): string {
