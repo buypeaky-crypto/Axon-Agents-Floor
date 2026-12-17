@@ -120,6 +120,19 @@ export async function signIn(
     clearToken: () => setBearerToken(null),
   });
 
+  // On Axon production, federated sign-in is brokered by the existing AgentFloor app.
+  // The bridge returns to Axon, where a one-time code creates an Axon-owned session.
+  if (window.location.hostname === "axon.velmmotions.me") {
+    const upstream = GROK_PROVIDERS.find((provider) => provider.providerId === providerId);
+    if (!upstream) throw new Error("Unsupported sign-in provider.");
+    const provider = upstream.idp === "twitter" ? "x" : upstream.idp;
+    const startURL = new URL("/api/auth/agentfloor/start", window.location.origin);
+    startURL.searchParams.set("provider", provider);
+    startURL.searchParams.set("callbackURL", callbackURL);
+    window.location.href = startURL.toString();
+    return;
+  }
+
   if (inLivePreview()) {
     if (!popup) throw new Error("Pop-up blocked — allow pop-ups for sign-in");
     const token = await waitForPopupToken(popup);
