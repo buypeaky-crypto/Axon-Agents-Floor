@@ -30,7 +30,7 @@ type TeamCheckpoint = {
   updated_at: string;
 };
 
-const RUN_DIRECTORY = resolve(process.cwd(), ".axon", "runs");
+const RUN_DIRECTORY = resolve(process.env.AXON_RUN_DIRECTORY?.trim() || (process.env.VERCEL ? "/tmp/axon/runs" : resolve(process.cwd(), ".axon", "runs")));
 const MAX_PARALLEL_SPECIALISTS = getMaxParallelSpecialists();
 
 
@@ -407,11 +407,19 @@ async function runSpecialists(
   }
 }
 
+export type OrchestratorRunOptions = {
+  /** Explicit null disables all MCP tenant access for this run. */
+  tenantId?: string | null;
+  /** Disable automatic browsing when the caller owns the research policy. */
+  collectPublicResearch?: boolean;
+};
+
 export async function runWeightedOrchestrator(
   input: string,
   explicit?: string[],
   resumeRunId?: string,
   retryFailed = false,
+  options: OrchestratorRunOptions = {},
 ): Promise<WeightedMergeResult> {
   if (retryFailed && !resumeRunId) throw new Error("--retry-failed is only valid when resuming a saved run.");
   let task = input.trim();
@@ -456,7 +464,7 @@ export async function runWeightedOrchestrator(
       saveCheckpoint(checkpoint);
     },
   });
-  const tenantId = process.env.AXON_TENANT_ID?.trim();
+  const tenantId = options.tenantId === null ? undefined : options.tenantId?.trim() || process.env.AXON_TENANT_ID?.trim();
   const toolRuntime = tenantId ? createLocalMcpToolRuntime(tenantId) : undefined;
 
   if (checkpoint.routerDecision.routeMode === "direct") {
@@ -548,7 +556,9 @@ export async function runWeightedOrchestrator(
   }
 
   if (checkpoint.researchContext === undefined) {
-    checkpoint.researchContext = await collectPublicPageContext(task);
+    checkpoint.researchContext = options.collectPublicResearch === false
+      ? "Automatic public-page research was disabled by the authenticated chat surface."
+      : await collectPublicPageContext(task);
     saveCheckpoint(checkpoint);
   }
 
