@@ -10,6 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AdminVelmbotRouteImport } from './routes/admin.velmbot'
+import { Route as ChatRouteImport } from './routes/chat'
+import { Route as ApiAdminOverviewRouteImport } from './routes/api/admin/overview'
+import { Route as ApiVelmbotChatRouteImport } from './routes/api/velmbot/chat'
+import { Route as ApiVelmbotConversationsRouteImport } from './routes/api/velmbot/conversations'
 import { Route as AssayRouteImport } from './routes/assay'
 import { Route as ConduitRouteImport } from './routes/conduit'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -59,6 +65,36 @@ import { Route as ApiOrdersOrderIDCaptureRouteImport } from './routes/api/orders
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminVelmbotRoute = AdminVelmbotRouteImport.update({
+  id: '/admin/velmbot',
+  path: '/admin/velmbot',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminOverviewRoute = ApiAdminOverviewRouteImport.update({
+  id: '/api/admin/overview',
+  path: '/api/admin/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVelmbotChatRoute = ApiVelmbotChatRouteImport.update({
+  id: '/api/velmbot/chat',
+  path: '/api/velmbot/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVelmbotConversationsRoute = ApiVelmbotConversationsRouteImport.update({
+  id: '/api/velmbot/conversations',
+  path: '/api/velmbot/conversations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AssayRoute = AssayRouteImport.update({
@@ -311,6 +347,12 @@ export interface FileRoutesByFullPath {
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
   '/warden': typeof WardenRoute
+  '/admin': typeof AdminRoute
+  '/admin/velmbot': typeof AdminVelmbotRoute
+  '/chat': typeof ChatRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
+  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
+  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/agents/$slug': typeof AgentsSlugRoute
   '/api/agents': typeof ApiAgentsRouteWithChildren
   '/api/chat': typeof ApiChatRoute
@@ -359,6 +401,12 @@ export interface FileRoutesByTo {
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
   '/warden': typeof WardenRoute
+  '/admin': typeof AdminRoute
+  '/admin/velmbot': typeof AdminVelmbotRoute
+  '/chat': typeof ChatRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
+  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
+  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/agents/$slug': typeof AgentsSlugRoute
   '/api/agents': typeof ApiAgentsRouteWithChildren
   '/api/chat': typeof ApiChatRoute
@@ -408,6 +456,12 @@ export interface FileRoutesById {
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
   '/warden': typeof WardenRoute
+  '/admin': typeof AdminRoute
+  '/admin/velmbot': typeof AdminVelmbotRoute
+  '/chat': typeof ChatRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
+  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
+  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/agents/$slug': typeof AgentsSlugRoute
   '/api/agents': typeof ApiAgentsRouteWithChildren
   '/api/chat': typeof ApiChatRoute
@@ -458,6 +512,12 @@ export interface FileRouteTypes {
     | '/trawl'
     | '/wallet'
     | '/warden'
+    | '/admin'
+    | '/admin/velmbot'
+    | '/chat'
+    | '/api/admin/overview'
+    | '/api/velmbot/chat'
+    | '/api/velmbot/conversations'
     | '/agents/$slug'
     | '/api/agents'
     | '/api/chat'
@@ -506,6 +566,12 @@ export interface FileRouteTypes {
     | '/trawl'
     | '/wallet'
     | '/warden'
+    | '/admin'
+    | '/admin/velmbot'
+    | '/chat'
+    | '/api/admin/overview'
+    | '/api/velmbot/chat'
+    | '/api/velmbot/conversations'
     | '/agents/$slug'
     | '/api/agents'
     | '/api/chat'
@@ -554,6 +620,12 @@ export interface FileRouteTypes {
     | '/trawl'
     | '/wallet'
     | '/warden'
+    | '/admin'
+    | '/admin/velmbot'
+    | '/chat'
+    | '/api/admin/overview'
+    | '/api/velmbot/chat'
+    | '/api/velmbot/conversations'
     | '/agents/$slug'
     | '/api/agents'
     | '/api/chat'
@@ -581,6 +653,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
+  AdminVelmbotRoute: typeof AdminVelmbotRoute
+  ChatRoute: typeof ChatRoute
+  ApiAdminOverviewRoute: typeof ApiAdminOverviewRoute
+  ApiVelmbotChatRoute: typeof ApiVelmbotChatRoute
+  ApiVelmbotConversationsRoute: typeof ApiVelmbotConversationsRoute
   AssayRoute: typeof AssayRoute
   ConduitRoute: typeof ConduitRoute
   ContactRoute: typeof ContactRoute
@@ -941,6 +1019,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudioTuneSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/velmbot': {
+      id: '/admin/velmbot'
+      path: '/admin/velmbot'
+      fullPath: '/admin/velmbot'
+      preLoaderRoute: typeof AdminVelmbotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/overview': {
+      id: '/api/admin/overview'
+      path: '/api/admin/overview'
+      fullPath: '/api/admin/overview'
+      preLoaderRoute: typeof ApiAdminOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/velmbot/chat': {
+      id: '/api/velmbot/chat'
+      path: '/api/velmbot/chat'
+      fullPath: '/api/velmbot/chat'
+      preLoaderRoute: typeof ApiVelmbotChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/velmbot/conversations': {
+      id: '/api/velmbot/conversations'
+      path: '/api/velmbot/conversations'
+      fullPath: '/api/velmbot/conversations'
+      preLoaderRoute: typeof ApiVelmbotConversationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/orders/$orderID/capture': {
       id: '/api/orders/$orderID/capture'
       path: '/$orderID/capture'
@@ -1000,6 +1120,12 @@ const ApiTasksRouteWithChildren = ApiTasksRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
+  AdminVelmbotRoute: AdminVelmbotRoute,
+  ChatRoute: ChatRoute,
+  ApiAdminOverviewRoute: ApiAdminOverviewRoute,
+  ApiVelmbotChatRoute: ApiVelmbotChatRoute,
+  ApiVelmbotConversationsRoute: ApiVelmbotConversationsRoute,
   AssayRoute: AssayRoute,
   ConduitRoute: ConduitRoute,
   ContactRoute: ContactRoute,
