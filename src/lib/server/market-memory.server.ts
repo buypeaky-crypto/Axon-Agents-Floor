@@ -85,7 +85,7 @@ async function createProposal(sql: Sql, event: EventRow, kind: "skill" | "note")
     [
       "insert into marketplace_memory_proposals",
       " (id, tenant_id, agent_id, agent_slug, skill_key, kind, action, title, body, reason, source_type, source_ref, run_id, status)",
-      " values ($1,$2,$3,$4,$5,$6,'create',$7,$8,$9,'task_output',$10,$11,'pending-owner-review')",
+      " values ($1::text,$2::text,$3::text,$4::text,$5::text,$6::text,'create',$7::text,$8::text,$9::text,'task_output',$10::text,$11::text,'pending-owner-review')",
       " on conflict do nothing returning id",
     ].join("\n"),
     [id, event.tenant_id, event.agent_id, parsed.skillKey, parsed.skillKey, kind,
@@ -96,7 +96,7 @@ async function createProposal(sql: Sql, event: EventRow, kind: "skill" | "note")
 
 async function markEventProcessed(sql: Sql, eventId: string, proposalId: string): Promise<void> {
   await sql.query(
-    "update marketplace_memory_learning_events set status='processed', proposal_id=$2, processed_at=now(), processing_error='' where id=$1 and status='pending'",
+    "update marketplace_memory_learning_events set status='processed', proposal_id=$2::text, processed_at=now(), processing_error='' where id=$1::text and status='pending'",
     [eventId, proposalId],
   );
 }
@@ -106,7 +106,7 @@ export async function processPendingMarketplaceMemoryEvents(
   sql: Sql, tenantId: string, limit = 20,
 ): Promise<{ processed: number; skipped: number }> {
   const events = await sql.query<EventRow>(
-    "select id,tenant_id,task_id,agent_id,agent_slug,agent_name,body from marketplace_memory_learning_events where tenant_id=$1 and status='pending' order by created_at asc limit $2",
+    "select id,tenant_id,task_id,agent_id,agent_slug,agent_name,body from marketplace_memory_learning_events where tenant_id=$1::text and status='pending' order by created_at asc limit $2::integer",
     [tenantId, Math.max(1, Math.min(50, Math.floor(limit)))],
   );
   let processed = 0;
@@ -126,7 +126,7 @@ export async function processPendingMarketplaceMemoryEvents(
     }
     const sourceRef = "axon-learning:marketplace_task_completed:" + parsed.data.eventId;
     const prior = await sql.query<{ id: string }>(
-      "select id from marketplace_memory_proposals where tenant_id=$1 and source_ref=$2 limit 1",
+      "select id from marketplace_memory_proposals where tenant_id=$1::text and source_ref=$2::text limit 1",
       [tenantId, sourceRef],
     );
     if (prior[0]) {
@@ -135,11 +135,11 @@ export async function processPendingMarketplaceMemoryEvents(
       continue;
     }
     const approved = await sql.query<{ id: string }>(
-      "select id from marketplace_memory_notes where tenant_id=$1 and skill_key=$2 and kind='skill' and status='active' limit 1",
+      "select id from marketplace_memory_notes where tenant_id=$1::text and skill_key=$2::text and kind='skill' and status='active' limit 1",
       [tenantId, parsed.data.skillKey],
     );
     const pending = await sql.query<{ id: string }>(
-      "select id from marketplace_memory_proposals where tenant_id=$1 and skill_key=$2 and kind='skill' and status='pending-owner-review' limit 1",
+      "select id from marketplace_memory_proposals where tenant_id=$1::text and skill_key=$2::text and kind='skill' and status='pending-owner-review' limit 1",
       [tenantId, parsed.data.skillKey],
     );
     let kind: "skill" | "note" = approved[0] || pending[0] ? "note" : "skill";
@@ -195,7 +195,7 @@ export async function decideMarketplaceMemoryProposal(
     id: string; status: "pending-owner-review" | "approved" | "rejected";
     title: string; body: string; approved_memory_id: string | null;
   }>(
-    "select id,status,title,body,approved_memory_id from marketplace_memory_proposals where tenant_id=$1 and id=$2 limit 1",
+    "select id,status,title,body,approved_memory_id from marketplace_memory_proposals where tenant_id=$1::text and id=$2::text limit 1",
     [options.tenantId, options.proposalId],
   );
   const proposal = rows[0];
@@ -203,7 +203,7 @@ export async function decideMarketplaceMemoryProposal(
   if (proposal.status === "approved") {
     if (options.decision !== "approve" || !proposal.approved_memory_id) throw new Error("Only pending memory proposals can be changed.");
     const note = await sql.query<{ version: number }>(
-      "select version from marketplace_memory_notes where tenant_id=$1 and id=$2 limit 1",
+      "select version from marketplace_memory_notes where tenant_id=$1::text and id=$2::text limit 1",
       [options.tenantId, proposal.approved_memory_id],
     );
     return { proposalId: proposal.id, status: "approved", memoryId: proposal.approved_memory_id, ...(note[0] ? { version: Number(note[0].version) } : {}) };
@@ -214,7 +214,7 @@ export async function decideMarketplaceMemoryProposal(
   }
   if (options.decision === "reject") {
     const rejected = await sql.query<{ id: string }>(
-      "update marketplace_memory_proposals set status='rejected',decided_at=now(),approved_by=$3 where tenant_id=$1 and id=$2 and status='pending-owner-review' returning id",
+      "update marketplace_memory_proposals set status='rejected',decided_at=now(),approved_by=$3::text where tenant_id=$1::text and id=$2::text and status='pending-owner-review' returning id",
       [options.tenantId, options.proposalId, options.approvedBy],
     );
     if (!rejected[0]) throw new Error("The proposal was already decided.");
@@ -225,17 +225,17 @@ export async function decideMarketplaceMemoryProposal(
   const approved = await sql.query<{ id: string; approved_memory_id: string; version: number }>(
     [
       "with candidate as (",
-      " select * from marketplace_memory_proposals where tenant_id=$1 and id=$2 and status='pending-owner-review' for update",
+      " select * from marketplace_memory_proposals where tenant_id=$1::text and id=$2::text and status='pending-owner-review' for update",
       "), inserted_note as (",
       " insert into marketplace_memory_notes",
       " (tenant_id,id,agent_id,agent_slug,skill_key,kind,title,body,status,version,provenance,last_proposal_id)",
       " select p.tenant_id,'mem_' || p.id,p.agent_id,p.agent_slug,p.skill_key,p.kind,p.title,p.body,'active',1,",
       " jsonb_build_array(jsonb_build_object('sourceType',p.source_type,'sourceRef',p.source_ref,",
-      " 'submittedByAgentId',p.agent_id,'runId',p.run_id,'approvedBy',$3,'approvedAt',now(),",
+      " 'submittedByAgentId',p.agent_id,'runId',p.run_id,'approvedBy',$3::text,'approvedAt',now(),",
       " 'verification','owner-approved')),p.id from candidate p",
       " on conflict (tenant_id,id) do nothing returning id,version",
       "), decision as (",
-      " update marketplace_memory_proposals p set status='approved',decided_at=now(),approved_by=$3,approved_memory_id=inserted_note.id",
+      " update marketplace_memory_proposals p set status='approved',decided_at=now(),approved_by=$3::text,approved_memory_id=inserted_note.id",
       " from candidate c cross join inserted_note where p.tenant_id=c.tenant_id and p.id=c.id and p.status='pending-owner-review'",
       " returning p.id,p.approved_memory_id,inserted_note.version",
       ") select id,approved_memory_id,version from decision",
@@ -248,7 +248,7 @@ export async function decideMarketplaceMemoryProposal(
 
 export async function loadApprovedMarketplaceMemory(sql: Sql, tenantId: string, agentSlug: string): Promise<MarketplaceMemoryNote[]> {
   const rows = await sql.query<MarketplaceMemoryNote>(
-    "select id,title,body,version from marketplace_memory_notes where tenant_id=$1 and agent_slug=$2 and status='active' order by case when kind='skill' then 0 else 1 end,updated_at desc limit 6",
+    "select id,title,body,version from marketplace_memory_notes where tenant_id=$1::text and agent_slug=$2::text and status='active' order by case when kind='skill' then 0 else 1 end,updated_at desc limit 6",
     [tenantId, agentSlug.toLowerCase()],
   );
   return rows.map((row) => ({ id: row.id, title: row.title, body: row.body.slice(0, HOUSE_MEMORY_NOTE_LIMIT), version: Number(row.version) }));
