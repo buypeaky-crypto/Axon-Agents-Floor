@@ -121,7 +121,7 @@ test("rejects bad signatures, malformed signatures and privileged assertions", (
     AgentFloorAssertionError,
   );
   assert.throws(
-    () => verify(exchange(assertion({ admin: true as false }))),
+    () => verify(exchange(assertion({ admin: true }))),
     AgentFloorAssertionError,
   );
 });
