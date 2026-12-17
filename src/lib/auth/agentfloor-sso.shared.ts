@@ -3,6 +3,33 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const AGENTFLOOR_ISSUER = "https://agentfloor.grok.me";
 export const AXON_AUDIENCE = "https://axon.velmmotions.me";
 
+export const AXON_CALLBACK = `${AXON_AUDIENCE}/api/auth/agentfloor/callback`;
+
+export type AgentFloorExchangeRequest = {
+  code: string;
+  state: string;
+  nonce: string;
+  redirect_uri: typeof AXON_CALLBACK;
+  audience: typeof AXON_AUDIENCE;
+};
+
+export function createAgentFloorExchangeRequest(
+  code: string,
+  state: string,
+  nonce: string,
+): AgentFloorExchangeRequest {
+  if (!code.trim() || !state.trim() || !nonce.trim()) {
+    throw new AgentFloorAssertionError("AgentFloor exchange requires code, state, and nonce.");
+  }
+  return {
+    code,
+    state,
+    nonce,
+    redirect_uri: AXON_CALLBACK,
+    audience: AXON_AUDIENCE,
+  };
+}
+
 export type AgentFloorProvider = "google" | "x";
 
 export type AgentFloorAssertion = {

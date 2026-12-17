@@ -7,6 +7,7 @@ import { z } from "zod";
 import {
   AGENTFLOOR_ISSUER,
   AXON_AUDIENCE,
+  createAgentFloorExchangeRequest,
   verifyAgentFloorExchange,
   type AgentFloorProvider,
 } from "./agentfloor-sso.shared.ts";
@@ -136,6 +137,8 @@ function errorRedirect(ctx: EndpointContext, code: string): never {
 
 async function exchangeCode(
   code: string,
+  state: string,
+  nonce: string,
   secret: string,
 ): Promise<unknown> {
   const response = await fetch(`${AGENTFLOOR_ORIGIN}/api/sso/axon/exchange`, {
@@ -145,7 +148,7 @@ async function exchangeCode(
       "content-type": "application/json",
       accept: "application/json",
     },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify(createAgentFloorExchangeRequest(code, state, nonce)),
     signal: AbortSignal.timeout(12_000),
     cache: "no-store",
     redirect: "error",
@@ -267,7 +270,7 @@ export function agentFloorSso(): BetterAuthPlugin {
 
           const redirectTo = flow.redirectTo;
           try {
-            const exchange = await exchangeCode(code, secret);
+            const exchange = await exchangeCode(code, flow.state, flow.nonce, secret);
             const identity = verifyAgentFloorExchange(exchange, {
               secret,
               expectedNonce: flow.nonce,

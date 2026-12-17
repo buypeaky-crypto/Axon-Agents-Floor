@@ -3,8 +3,11 @@ import { createHmac } from "node:crypto";
 import test from "node:test";
 import {
   AgentFloorAssertionError,
+  createAgentFloorExchangeRequest,
   signAgentFloorAssertion,
   verifyAgentFloorExchange,
+  AXON_AUDIENCE,
+  AXON_CALLBACK,
   type AgentFloorAssertion,
   type AgentFloorExchange,
 } from "./agentfloor-sso.shared.ts";
@@ -54,6 +57,23 @@ function verify(
     nowMs,
   });
 }
+
+test("builds the complete one-time exchange request required by AgentFloor", () => {
+  assert.deepEqual(
+    createAgentFloorExchangeRequest("one-time-code", "flow-state", "flow-nonce"),
+    {
+      code: "one-time-code",
+      state: "flow-state",
+      nonce: "flow-nonce",
+      redirect_uri: AXON_CALLBACK,
+      audience: AXON_AUDIENCE,
+    },
+  );
+  assert.throws(
+    () => createAgentFloorExchangeRequest("", "flow-state", "flow-nonce"),
+    AgentFloorAssertionError,
+  );
+});
 
 test("accepts a correctly signed Google assertion and preserves provider subject", () => {
   const result = verify(exchange(assertion()));
