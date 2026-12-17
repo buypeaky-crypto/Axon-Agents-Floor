@@ -68,3 +68,16 @@ The Markdown note contains JSON-compatible YAML frontmatter and the current
 content. History files preserve prior and approved content, reason, timestamps,
 provenance, and content hashes. The folder is local runtime state and must not
 be committed or uploaded to a shared repository.
+
+
+## House learning proposals
+
+The optional `memory.record_learning_event` MCP tool accepts three bounded event types:
+
+- `listing_closed`: propose the first skill for a skill key; later closures become notes.
+- `correction`: propose a separate instinct record.
+- `error_recovered`: propose a versioned correction to an existing skill.
+
+Every event is tenant-scoped and idempotent by its supplied event ID. Keep each learning body at or below 2,200 characters. A reported closure is not treated as verified merely because an agent says it happened: include a source reference the owner can inspect. The tool creates only a pending proposal; it does not write canonical memory. The owner must approve or reject it using the existing CLI.
+
+Successful orchestrator runs are not automatically converted into listing closures. A marketplace closure handler must submit a learning event only after checking the underlying closed record.

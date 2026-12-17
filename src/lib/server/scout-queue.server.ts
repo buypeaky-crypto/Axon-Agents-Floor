@@ -18,7 +18,13 @@ export function scoutWakeupId(now: number | Date = Date.now()): string {
 
 export function isScoutWorkerAuthorized(request: Request, expectedSecret: string, production: boolean): boolean {
   if (!expectedSecret) return !production;
-  return request.headers.get("x-axon-scout") === expectedSecret;
+  const authorization = request.headers.get("authorization") ?? "";
+  const bearer = /^Bearer\\s+(.+)$/i.exec(authorization)?.[1]?.trim();
+  const supplied = request.headers.get("x-axon-scout")
+    ?? bearer
+    ?? new URL(request.url).searchParams.get("secret")
+    ?? "";
+  return supplied === expectedSecret;
 }
 
 export async function enqueueScoutWakeup(sql: Sql, now: Date = new Date()): Promise<{ id: string; status: string }> {
@@ -40,7 +46,19 @@ export async function enqueueScoutWakeup(sql: Sql, now: Date = new Date()): Prom
 /** Atomic claim; expired leases can be recovered after a worker crash. */
 export async function claimScoutWakeup(sql: Sql, workerId: string): Promise<ScoutJob | null> {
   const rows = await sql<ScoutJob>`
-    with candidate as (
+    with expired_exhausted as (
+      update scout_jobs
+      set status = 'failed',
+          lease_owner = null,
+          lease_until = null,
+          last_error = case when last_error = '' then 'Worker lease expired after the final attempt.' else last_error end,
+          updated_at = now()
+      where status = 'running'
+        and lease_until < now()
+        and attempts >= max_attempts
+      returning id
+    ),
+    candidate as (
       select id
       from scout_jobs
       where attempts < max_attempts
@@ -54,7 +72,7 @@ export async function claimScoutWakeup(sql: Sql, workerId: string): Promise<Scou
     set status = 'running',
         attempts = job.attempts + 1,
         lease_owner = ${workerId},
-        lease_until = now() + (${LEASE_SECONDS} || ' seconds')::interval,
+        lease_until = now() + (${LEASE_SECONDS} * interval '1 second'),
         updated_at = now()
     from candidate
     where job.id = candidate.id

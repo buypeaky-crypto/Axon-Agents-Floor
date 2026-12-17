@@ -505,7 +505,7 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
     },
     {
       name: "memory.record_learning_event",
-      description: "Create a tenant-scoped, owner-review proposal for a verified closed listing, correction instinct, or recovered-error skill patch. Does not write canonical memory or grant permissions.",
+      description: "Create a tenant-scoped, owner-review proposal for a reported closed listing, correction instinct, or recovered-error skill patch. Include a source reference the owner can inspect; the report alone is not proof. Does not write canonical memory or grant permissions.",
       risk: "proposal",
       openWorld: false,
       inputSchema: houseLearningEventSchema,

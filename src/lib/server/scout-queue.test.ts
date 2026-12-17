@@ -18,3 +18,13 @@ test("scout worker authorization fails closed in production without a secret", (
   assert.equal(isScoutWorkerAuthorized(signed, "correct-secret", true), true);
   assert.equal(isScoutWorkerAuthorized(signed, "wrong-secret", true), false);
 });
+
+
+test("scout worker accepts the legacy query secret and scheduler Bearer authorization", () => {
+  const legacy = new Request("https://axon.example/api/scout/tick?secret=shared-secret");
+  assert.equal(isScoutWorkerAuthorized(legacy, "shared-secret", true), true);
+  const scheduler = new Request("https://axon.example/api/scout/worker", {
+    headers: { authorization: "Bearer shared-secret" },
+  });
+  assert.equal(isScoutWorkerAuthorized(scheduler, "shared-secret", true), true);
+});

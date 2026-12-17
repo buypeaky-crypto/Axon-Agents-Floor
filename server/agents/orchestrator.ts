@@ -650,30 +650,6 @@ export async function runWeightedOrchestrator(
   checkpoint.status = "completed";
   saveCheckpoint(checkpoint);
 
-  // Completed specialist outcomes become owner-review proposals. The existing
-  // owner approval CLI remains the only route to canonical memory.
-  if (tenantId) {
-    for (const run of specialistRuns) {
-      if (run.status !== "completed") continue;
-      try {
-        recordHouseLearningProposal({
-          stateRoot: resolve(process.cwd(), ".axon"),
-          tenantId,
-          agentId: run.agentId,
-          runId: checkpoint.id,
-          event: {
-            type: "listing_closed",
-            eventId: checkpoint.id + ":" + run.agentId + ":closed",
-            skillKey: run.agentId,
-            title: run.name + " — " + (agentRegistry[run.agentId]?.discipline ?? "specialist"),
-            body: (run.contribution ?? "Completed work; no contribution text was recorded.").slice(0, 2_200),
-          },
-        });
-      } catch (error) {
-        process.stderr.write("[memory-learning] closed-outcome proposal skipped: " + (error instanceof Error ? error.message : String(error)).slice(0, 180) + "\n");
-      }
-    }
-  }
   return result;
 }
 
