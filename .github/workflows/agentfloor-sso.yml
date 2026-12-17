@@ -1,0 +1,25 @@
+name: Validate AgentFloor SSO branch
+
+on:
+  push:
+    branches:
+      - feat/agentfloor-sso-pkce-ed25519
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --experimental-strip-types --test src/lib/auth/agentfloor-sso.test.ts
+      - run: npm run check:auth
+      - run: npm run typecheck
