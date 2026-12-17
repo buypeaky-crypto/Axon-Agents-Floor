@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "axon-scout-worker": {
+      "schedule": "0 */6 * * *",
+      "path": "/api/scout/tick?worker=1",
+      "requestMethod": "GET"
+    }
+  }
+}

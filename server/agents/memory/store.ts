@@ -146,7 +146,7 @@ const blockedSecretPatterns = [
   /\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*["']?[A-Za-z0-9/_+=.-]{12,}/i,
 ];
 
-export function assertNoLikelySecrets(values: string[]): void {
+function assertNoLikelySecrets(values: string[]): void {
   const combined = values.join("\n");
   if (blockedSecretPatterns.some((pattern) => pattern.test(combined))) {
     throw new Error("Memory content appears to contain a credential or private key; it was not stored.");

@@ -13,6 +13,7 @@ import { maybeRunScout } from "@/lib/server/scout.server";
 import { GuardError, guardRequest, recordAuthFailure } from "@/lib/server/guard.server";
 import { weightFingerprint } from "@/lib/weight-artifact";
 import { weightFor } from "@/lib/weights";
+import { completeMarketplaceTaskWithMemory } from "@/lib/server/market-memory.server";
 
 export const API_PREFIX = "axon_live_";
 
@@ -298,7 +299,14 @@ export async function runMarketTask(userId: string, to: string, task: string) {
     }
     output = grounded;
   }
-  await sql`update api_tasks set status = ${"completed"}, output = ${output} where id = ${taskId}`;
+  await completeMarketplaceTaskWithMemory(sql, {
+    taskId,
+    tenantId: userId,
+    agentId: agent[0].id,
+    agentSlug: agent[0].slug,
+    agentName: agent[0].name,
+    output,
+  });
   return {
     taskId,
     to: agent[0].slug,

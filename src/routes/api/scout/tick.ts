@@ -27,7 +27,7 @@ export const Route = createFileRoute("/api/scout/tick")({
 async function handleTick(request: Request): Promise<Response> {
   try {
     await guardRequest(request, "scout");
-    const expected = process.env.SCOUT_SECRET?.trim() ?? "";
+    const expected = process.env.SCOUT_SECRET?.trim() || process.env.CRON_SECRET?.trim() || "";
     if (!isScoutWorkerAuthorized(request, expected, process.env.NODE_ENV === "production")) {
       if (expected) await recordAuthFailure(request, "scout");
       return Response.json(
@@ -38,13 +38,15 @@ async function handleTick(request: Request): Promise<Response> {
 
     const sql = await getSql();
     const url = new URL(request.url);
-    const workerMode = request.method === "POST" && url.searchParams.get("worker") === "1";
+    const workerMode = url.searchParams.get("worker") === "1";
 
     if (!workerMode) {
       const job = await enqueueScoutWakeup(sql);
       return Response.json({ ok: true, queued: true, job }, { status: 202 });
     }
 
+    // The scheduled worker is also the wake-up source; never depend on a page request.
+    await enqueueScoutWakeup(sql);
     const workerId = randomUUID();
     const job = await claimScoutWakeup(sql, workerId);
     if (!job) return Response.json({ ok: true, idle: true });
