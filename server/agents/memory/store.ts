@@ -146,7 +146,7 @@ const blockedSecretPatterns = [
   /\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*["']?[A-Za-z0-9/_+=.-]{12,}/i,
 ];
 
-function assertNoLikelySecrets(values: string[]): void {
+export function assertNoLikelySecrets(values: string[]): void {
   const combined = values.join("\n");
   if (blockedSecretPatterns.some((pattern) => pattern.test(combined))) {
     throw new Error("Memory content appears to contain a credential or private key; it was not stored.");
@@ -496,4 +496,41 @@ export function searchTenantMemory(options: {
     }
   }
   return results.sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit);
+}
+
+
+export type TenantMemoryNote = {
+  id: string;
+  title: string;
+  status: "active" | "archived";
+  version: number;
+  body: string;
+  provenance: Array<{ sourceType: string; sourceRef: string; approvedAt: string }>;
+};
+
+/** Read canonical notes for this tenant only; pending proposals are never returned. */
+export function listTenantMemoryNotes(stateRoot: string, tenantId: string, includeArchived = false): TenantMemoryNote[] {
+  const paths = pathsFor(stateRoot, tenantId);
+  const notes: TenantMemoryNote[] = [];
+  for (const name of readdirSync(paths.notes)
+    .filter((entry) => entry.endsWith(".md") && NOTE_ID_PATTERN.test(entry.slice(0, -3)))
+    .slice(0, MAX_NOTES)) {
+    try {
+      const parsed = parseNote(readFileSync(resolve(paths.notes, name), "utf8"), paths.tenantKey);
+      if (!includeArchived && parsed.metadata.status !== "active") continue;
+      notes.push({
+        id: parsed.metadata.id,
+        title: parsed.metadata.title,
+        status: parsed.metadata.status,
+        version: parsed.metadata.version,
+        body: parsed.body,
+        provenance: parsed.metadata.provenance.slice(-100).map(({ sourceType, sourceRef, approvedAt }) => ({
+          sourceType, sourceRef, approvedAt,
+        })),
+      });
+    } catch {
+      // Corrupt or cross-tenant content is omitted, never trusted as memory.
+    }
+  }
+  return notes;
 }

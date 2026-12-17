@@ -48,6 +48,7 @@ import { Route as ApiAgentsAgentIdRouteImport } from './routes/api/agents.$agent
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCoinbaseWebhookRouteImport } from './routes/api/coinbase/webhook'
 import { Route as ApiPaypalWebhookRouteImport } from './routes/api/paypal/webhook'
+import { Route as ApiMemoryProposalsRouteImport } from './routes/api/memory/proposals'
 import { Route as ApiScoutTickRouteImport } from './routes/api/scout/tick'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTasksTaskIdRouteImport } from './routes/api/tasks.$taskId'
@@ -255,6 +256,11 @@ const ApiScoutTickRoute = ApiScoutTickRouteImport.update({
   path: '/api/scout/tick',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMemoryProposalsRoute = ApiMemoryProposalsRouteImport.update({
+  id: '/api/memory/proposals',
+  path: '/api/memory/proposals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
@@ -322,6 +328,7 @@ export interface FileRoutesByFullPath {
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
+  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
   '/api/weights/$slug': typeof ApiWeightsSlugRoute
@@ -369,6 +376,7 @@ export interface FileRoutesByTo {
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
+  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
   '/api/weights/$slug': typeof ApiWeightsSlugRoute
@@ -417,6 +425,7 @@ export interface FileRoutesById {
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
+  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
   '/api/weights/$slug': typeof ApiWeightsSlugRoute
@@ -466,6 +475,7 @@ export interface FileRouteTypes {
     | '/api/coinbase/webhook'
     | '/api/paypal/webhook'
     | '/api/scout/tick'
+    | '/api/memory/proposals'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
     | '/api/weights/$slug'
@@ -513,6 +523,7 @@ export interface FileRouteTypes {
     | '/api/coinbase/webhook'
     | '/api/paypal/webhook'
     | '/api/scout/tick'
+    | '/api/memory/proposals'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
     | '/api/weights/$slug'
@@ -560,6 +571,7 @@ export interface FileRouteTypes {
     | '/api/coinbase/webhook'
     | '/api/paypal/webhook'
     | '/api/scout/tick'
+    | '/api/memory/proposals'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
     | '/api/weights/$slug'
@@ -606,6 +618,7 @@ export interface RootRouteChildren {
   ApiCoinbaseWebhookRoute: typeof ApiCoinbaseWebhookRoute
   ApiPaypalWebhookRoute: typeof ApiPaypalWebhookRoute
   ApiScoutTickRoute: typeof ApiScoutTickRoute
+  ApiMemoryProposalsRoute: typeof ApiMemoryProposalsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiWeightsSlugRoute: typeof ApiWeightsSlugRoute
   StudioTuneSlugRoute: typeof StudioTuneSlugRoute
@@ -893,6 +906,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiScoutTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/memory/proposals': {
+      id: '/api/memory/proposals'
+      path: '/api/memory/proposals'
+      fullPath: '/api/memory/proposals'
+      preLoaderRoute: typeof ApiMemoryProposalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -1017,6 +1037,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCoinbaseWebhookRoute: ApiCoinbaseWebhookRoute,
   ApiPaypalWebhookRoute: ApiPaypalWebhookRoute,
   ApiScoutTickRoute: ApiScoutTickRoute,
+  ApiMemoryProposalsRoute: ApiMemoryProposalsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiWeightsSlugRoute: ApiWeightsSlugRoute,
   StudioTuneSlugRoute: StudioTuneSlugRoute,

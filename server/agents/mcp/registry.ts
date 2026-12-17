@@ -22,6 +22,8 @@ import {
 } from "../browser-actions.ts";
 import { tenantStorageKey } from "../tenant.ts";
 import { createMemoryProposal, memoryProposalInputSchema, searchTenantMemory } from "../memory/store.ts";
+import { recordHouseLearningProposal, houseLearningEventSchema } from "../memory/learning.ts";
+import { isFirecrawlEnabled, scrapeWithFirecrawl } from "../firecrawl.ts";
 export { tenantStorageKey } from "../tenant.ts";
 
 export type ToolExecutionContext = {
@@ -90,6 +92,8 @@ type RuntimeOptions = {
   browserInteraction?: (request: ScopedBrowserActionRequest) => Promise<unknown>;
   browserPublicUrlCheck?: PublicBrowserUrlCheck;
   githubReadFile?: (tenantId: string, repository: string, path: string, ref?: string) => Promise<unknown>;
+  firecrawlEnabled?: () => boolean;
+  firecrawlScrape?: (url: string, allowedHosts: string[]) => Promise<unknown>;
   audit?: (record: AuditRecord) => void;
 };
 
@@ -329,6 +333,8 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
   const githubReadFile = options.githubReadFile ?? defaultGitHubReadFile;
   const browserInteraction = options.browserInteraction ?? runScopedBrowserActions;
   const browserPublicUrlCheck = options.browserPublicUrlCheck ?? isPublicResearchUrl;
+  const firecrawlEnabled = options.firecrawlEnabled ?? isFirecrawlEnabled;
+  const firecrawlScrape = options.firecrawlScrape ?? ((url: string, allowedHosts: string[]) => scrapeWithFirecrawl(url, { allowedHosts }));
 
   return [
     {
@@ -477,6 +483,39 @@ function createDefinitions(options: RuntimeOptions): ToolDefinition[] {
         const filePath = assertPathGrant(String(input.path), grant);
         return githubReadFile(context.tenantId, repository, filePath, input.ref as string | undefined);
       },
+    },
+    {
+      name: "research.firecrawl_scrape",
+      description: "Optional Firecrawl extraction for one tenant-approved public HTTPS URL. Disabled unless FIRECRAWL_ENABLED=true and FIRECRAWL_API_KEY are configured. Requires an explicit per-agent MCP grant and exact host allowlist.",
+      risk: "read",
+      openWorld: true,
+      inputSchema: z.object({ url: z.string().url().max(2_048) }).strict(),
+      handler: async (input, _context, grant) => {
+        if (!firecrawlEnabled()) {
+          throw new Error("Firecrawl is disabled; both FIRECRAWL_ENABLED=true and FIRECRAWL_API_KEY are required.");
+        }
+        const allowedHosts = (grant.resources?.hosts ?? []).map((host) => host.toLowerCase());
+        if (allowedHosts.length === 0) throw new Error("No Firecrawl hosts are approved for this agent.");
+        const url = new URL(String(input.url));
+        if (!allowedHosts.includes(url.hostname.toLowerCase())) {
+          throw new Error("Firecrawl host is not approved by tenant policy: " + url.hostname);
+        }
+        return firecrawlScrape(url.href, allowedHosts);
+      },
+    },
+    {
+      name: "memory.record_learning_event",
+      description: "Create a tenant-scoped, owner-review proposal for a reported closed listing, correction instinct, or recovered-error skill patch. Include a source reference the owner can inspect; the report alone is not proof. Does not write canonical memory or grant permissions.",
+      risk: "proposal",
+      openWorld: false,
+      inputSchema: houseLearningEventSchema,
+      handler: async (input, context) => recordHouseLearningProposal({
+        stateRoot: options.stateRoot,
+        tenantId: context.tenantId,
+        agentId: context.agentId,
+        runId: context.runId,
+        event: input,
+      }),
     },
     {
       name: "memory.search",

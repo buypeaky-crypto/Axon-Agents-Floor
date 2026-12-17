@@ -32,3 +32,37 @@ export function createExecutionGuard(options:{limits:ExecutionLimits;initialMode
     },
   };
 }
+
+
+/** Hard ceiling. Environment configuration may lower this value, never raise it. */
+export const MAX_SPECIALIST_CONCURRENCY = 4;
+
+export function getMaxParallelSpecialists(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.AXON_MAX_PARALLEL?.trim();
+  if (!raw) return 1;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) throw new Error("AXON_MAX_PARALLEL must be a positive integer.");
+  return Math.min(MAX_SPECIALIST_CONCURRENCY, parsed);
+}
+
+/** The actual specialist worker pool. The requested limit is always clamped to four. */
+export async function runWithConcurrencyCap<T, R>(
+  items: readonly T[],
+  requestedConcurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const requested = Number.isFinite(requestedConcurrency) ? Math.floor(requestedConcurrency) : 1;
+  const limit = Math.min(MAX_SPECIALIST_CONCURRENCY, Math.max(1, requested));
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const runWorker = async (): Promise<void> => {
+    while (true) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      results[index] = await worker(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => runWorker()));
+  return results;
+}
