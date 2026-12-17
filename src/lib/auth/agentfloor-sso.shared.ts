@@ -186,8 +186,9 @@ function verifyEd25519Signature(
   const signatureBytes = Buffer.from(signature, "base64url");
   if (signatureBytes.length !== 64 || signatureBytes.toString("base64url") !== signature) return false;
   try {
+    const nodeJwk = JSON.parse(JSON.stringify(jwk)) as import("node:crypto").JsonWebKey;
     const publicKey = createPublicKey({
-      key: jwk as JsonWebKey,
+      key: nodeJwk,
       format: "jwk",
     });
     return verifyEd25519(
