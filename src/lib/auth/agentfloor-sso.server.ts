@@ -17,7 +17,6 @@ const LOG = "[agentfloor-sso]";
 const AGENTFLOOR_ORIGIN = AGENTFLOOR_ISSUER;
 const FLOW_COOKIE = "__Host-axon-agentfloor-flow";
 const FLOW_TTL_SECONDS = 300;
-const CALLBACK_PATH = "/api/auth/agentfloor/callback";
 const SESSION_PROVIDER_ID = {
   google: "agentfloor-google",
   x: "agentfloor-x",
@@ -254,7 +253,8 @@ export function agentFloorSso(): BetterAuthPlugin {
             await clearFlowCookie(ctx);
             errorRedirect(ctx, "sso_state_invalid");
           }
-          if (ctx.query.error || !ctx.query.code) {
+          const code = ctx.query.code;
+          if (ctx.query.error || !code) {
             await clearFlowCookie(ctx);
             errorRedirect(ctx, "sso_provider_cancelled");
           }
@@ -265,9 +265,9 @@ export function agentFloorSso(): BetterAuthPlugin {
             errorRedirect(ctx, "sso_not_configured");
           }
 
-          let redirectTo = flow.redirectTo;
+          const redirectTo = flow.redirectTo;
           try {
-            const exchange = await exchangeCode(ctx.query.code, secret);
+            const exchange = await exchangeCode(code, secret);
             const identity = verifyAgentFloorExchange(exchange, {
               secret,
               expectedNonce: flow.nonce,
