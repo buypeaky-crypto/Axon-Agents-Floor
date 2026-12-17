@@ -1,5 +1,5 @@
 import { createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
-import { getSignedCookie, parseSetCookieHeader, setSessionCookie } from "better-auth/cookies";
+import { parseSetCookieHeader, setSessionCookie } from "better-auth/cookies";
 import { handleOAuthUserInfo } from "better-auth/oauth2";
 import type { BetterAuthPlugin } from "better-auth";
 import { randomBytes, createHash } from "node:crypto";
@@ -230,7 +230,7 @@ export function agentFloorSso(): BetterAuthPlugin {
           },
         },
         async (ctx) => {
-          const flowValue = await getSignedCookie(ctx, FLOW_COOKIE);
+          const flowValue = await ctx.getSignedCookie(FLOW_COOKIE, ctx.context.secret);
           if (!flowValue) errorRedirect(ctx, "sso_state_missing");
 
           let flow: FlowState;
