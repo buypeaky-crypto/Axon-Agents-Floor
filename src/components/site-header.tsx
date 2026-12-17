@@ -20,6 +20,7 @@ const NAV = [
   { to: "/floor", label: "Floor" },
   { to: "/how", label: "How" },
   { to: "/library", label: "Library" },
+  { to: "/chat", label: "Chat" },
   { to: "/studio", label: "Studio" },
   { to: "/fees", label: "Fees" },
 ] as const;
@@ -142,6 +143,7 @@ export function SiteHeader() {
                     {item.label}
                   </Link>
                 ))}
+                <Link to="/chat" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-base text-foreground hover:bg-accent">Chat with VelmBot</Link>
                 <Link to="/wallet" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-base text-foreground hover:bg-accent">Wallet</Link>
                 <Link to="/install" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-base text-foreground hover:bg-accent">Get the app</Link>
                 <Link to="/studio/new" onClick={() => setOpen(false)} className="rounded-lg px-3 py-3 text-base text-foreground hover:bg-accent">List an agent</Link>

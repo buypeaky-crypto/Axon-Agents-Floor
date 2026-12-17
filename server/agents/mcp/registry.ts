@@ -647,7 +647,7 @@ export class TenantMcpToolRuntime {
 }
 
 export function createLocalMcpToolRuntime(tenantId: string): TenantMcpToolRuntime {
-  const stateRoot = resolve(process.cwd(), ".axon");
+  const stateRoot = resolve(process.env.AXON_STATE_ROOT?.trim() || resolve(process.cwd(), ".axon"));
   const key = tenantStorageKey(tenantId);
   const workspaceRoot = resolve(process.env.AXON_WORKSPACE_ROOT?.trim() || process.cwd());
   const policy = loadLocalTenantToolPolicy(tenantId, stateRoot);
