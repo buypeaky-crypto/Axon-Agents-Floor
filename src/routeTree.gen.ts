@@ -54,6 +54,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCoinbaseWebhookRouteImport } from './routes/api/coinbase/webhook'
 import { Route as ApiMemoryProposalsRouteImport } from './routes/api/memory/proposals'
 import { Route as ApiPaypalWebhookRouteImport } from './routes/api/paypal/webhook'
+import { Route as ApiFleetTickRouteImport } from './routes/api/fleet/tick'
 import { Route as ApiScoutTickRouteImport } from './routes/api/scout/tick'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTasksTaskIdRouteImport } from './routes/api/tasks.$taskId'
@@ -292,6 +293,11 @@ const ApiPaypalWebhookRoute = ApiPaypalWebhookRouteImport.update({
   path: '/api/paypal/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFleetTickRoute = ApiFleetTickRouteImport.update({
+  id: '/api/fleet/tick',
+  path: '/api/fleet/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiScoutTickRoute = ApiScoutTickRouteImport.update({
   id: '/api/scout/tick',
   path: '/api/scout/tick',
@@ -394,6 +400,7 @@ export interface FileRoutesByFullPath {
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
   '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
+  '/api/fleet/tick': typeof ApiFleetTickRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
@@ -452,6 +459,7 @@ export interface FileRoutesByTo {
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
   '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
+  '/api/fleet/tick': typeof ApiFleetTickRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
@@ -511,6 +519,7 @@ export interface FileRoutesById {
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
   '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
+  '/api/fleet/tick': typeof ApiFleetTickRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
@@ -571,6 +580,7 @@ export interface FileRouteTypes {
     | '/api/coinbase/webhook'
     | '/api/memory/proposals'
     | '/api/paypal/webhook'
+    | '/api/fleet/tick'
     | '/api/scout/tick'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
@@ -629,6 +639,7 @@ export interface FileRouteTypes {
     | '/api/coinbase/webhook'
     | '/api/memory/proposals'
     | '/api/paypal/webhook'
+    | '/api/fleet/tick'
     | '/api/scout/tick'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
@@ -687,6 +698,7 @@ export interface FileRouteTypes {
     | '/api/coinbase/webhook'
     | '/api/memory/proposals'
     | '/api/paypal/webhook'
+    | '/api/fleet/tick'
     | '/api/scout/tick'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
@@ -743,6 +755,7 @@ export interface RootRouteChildren {
   ApiCoinbaseWebhookRoute: typeof ApiCoinbaseWebhookRoute
   ApiMemoryProposalsRoute: typeof ApiMemoryProposalsRoute
   ApiPaypalWebhookRoute: typeof ApiPaypalWebhookRoute
+  ApiFleetTickRoute: typeof ApiFleetTickRoute
   ApiScoutTickRoute: typeof ApiScoutTickRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiVelmbotChatRoute: typeof ApiVelmbotChatRoute
@@ -1071,6 +1084,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPaypalWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/fleet/tick': {
+      id: '/api/fleet/tick'
+      path: '/api/fleet/tick'
+      fullPath: '/api/fleet/tick'
+      preLoaderRoute: typeof ApiFleetTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/scout/tick': {
       id: '/api/scout/tick'
       path: '/api/scout/tick'
@@ -1251,6 +1271,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCoinbaseWebhookRoute: ApiCoinbaseWebhookRoute,
   ApiMemoryProposalsRoute: ApiMemoryProposalsRoute,
   ApiPaypalWebhookRoute: ApiPaypalWebhookRoute,
+  ApiFleetTickRoute: ApiFleetTickRoute,
   ApiScoutTickRoute: ApiScoutTickRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiVelmbotChatRoute: ApiVelmbotChatRoute,

@@ -5,6 +5,11 @@
       "schedule": "0 */6 * * *",
       "path": "/api/scout/tick?worker=1",
       "requestMethod": "GET"
+    },
+    "axon-fleet-worker": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/fleet/tick",
+      "requestMethod": "GET"
     }
   }
 }
