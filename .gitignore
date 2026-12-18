@@ -27,3 +27,8 @@ dist/
 
 # Local agent queue, schedules, checkpoints and outputs
 .axon/
+
+# Cloudflare Worker build output and local-only secrets
+.cloudflare/
+.dev.vars
+.dev.vars.*

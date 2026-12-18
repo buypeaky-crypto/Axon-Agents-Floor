@@ -375,10 +375,20 @@ export async function getAdminOverview(request: Request): Promise<Response> {
       listMarketplaceMemoryProposals(sql, user.id),
     ]);
 
-    // Filesystem-backed local MCP tools are intentionally not loaded by the Cloudflare Worker.
-    // Persisted owner grants and hosted tool availability are reported separately below.
-    const ownerToolNames: string[] = [];
-
+    let ownerToolNames: string[] = [];
+    const ownerTenantId = env("AXON_OWNER_TENANT_ID");
+    // Keep the local/Vercel tools for the existing Node runtime. The Cloudflare
+    // build statically removes this branch so filesystem and Playwright modules
+    // are never included in the Worker bundle.
+    if (ownerTenantId && import.meta.env?.MODE !== "cloudflare") {
+      try {
+        const localMcp = await import("../../../server/agents/mcp/registry.ts");
+        const runtime = localMcp.createLocalMcpToolRuntime(ownerTenantId);
+        for (const agentId of Object.keys(localMcp.agentRegistry)) {
+          ownerToolNames.push(...runtime.listTools({ tenantId: ownerTenantId, agentId, runId: "admin-status" }).map((tool) => tool.name));
+        }
+      } catch { ownerToolNames = []; }
+    }
     const [hostedResearchGrant, hostedMemoryGrants] = await Promise.all([
       getHostedResearchGrant(sql, user.id),
       getHostedMemoryGrants(sql, user.id),
