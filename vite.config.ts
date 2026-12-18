@@ -193,11 +193,11 @@ export default defineConfig(({ command, isPreview }) => {
     tsconfigPaths: true,
     alias: cloudflareTarget ? [
       {
-        find: /[/\\]server[/\\]agents[/\\]mcp[/\\]registry\\.ts$/,
+        find: /[/\\]server[/\\]agents[/\\]mcp[/\\]registry\.ts$/,
         replacement: fileURLToPath(new URL("./server/agents/mcp/registry.cloudflare.ts", import.meta.url)),
       },
       {
-        find: /[/\\]server[/\\]agents[/\\]https-research\\.ts$/,
+        find: /[/\\]server[/\\]agents[/\\]https-research\.ts$/,
         replacement: fileURLToPath(new URL("./server/agents/https-research.cloudflare.ts", import.meta.url)),
       },
       {
