@@ -18,9 +18,9 @@ env:
 
 jobs:
   check:
-    name: Typecheck and tests
+    name: Typecheck, tests, and production bundle
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,5 +37,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Lint changed TypeScript files
+        run: npx eslint server/agents/router.ts server/agents/weighted-team.test.ts src/lib/server/fleet-worker.server.ts src/lib/server/fleet-worker.test.ts
+
       - name: Tests
         run: npm run test:ci
+
+      - name: Production bundle (without database migration)
+        run: npm exec -- node scripts/with-app-env.mjs vite build

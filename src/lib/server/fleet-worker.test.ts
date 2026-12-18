@@ -163,3 +163,32 @@ test("one user cannot cancel another user's workforce", async (t) => {
   const resumed = await loadFleet(sql, other.workflow.idempotencyKey);
   assert.equal(resumed?.state, "queued");
 });
+
+
+test("concurrent worker claims across workflows honor the single live lease", async (t) => {
+  const { db, sql } = await setup();
+  t.after(async () => db.close());
+
+  await acceptFleetObjective(sql, {
+    userId: "owner-1",
+    surface: "owner",
+    objective: "Research the pricing page and write the brief",
+  });
+  await acceptFleetObjective(sql, {
+    userId: "owner-2",
+    surface: "owner",
+    objective: "Research competitors and write a market comparison",
+  });
+
+  const claims = await Promise.all([
+    claimNextFleetTask(sql, 1_000),
+    claimNextFleetTask(sql, 1_000),
+  ]);
+
+  assert.equal(claims.filter(Boolean).length, 1);
+  const running = await sql.query<{ count: number }>(
+    "select count(*)::int as count from fleet_tasks where state='running' and lease_until > $1::timestamptz",
+    [new Date(1_000).toISOString()],
+  );
+  assert.equal(Number(running[0]?.count), 1);
+});

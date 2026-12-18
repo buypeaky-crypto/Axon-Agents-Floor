@@ -201,7 +201,13 @@ export async function claimNextFleetTask(sql: Sql, now: number): Promise<{ workf
       ].join(" "),
       [ready.id, until, iso(now), workflow.id],
     );
-    if (!claimed[0]) continue;
+    if (!claimed[0]) {
+      // Another invocation may have won the conditional claim after our
+      // initial lease check. Do not claim a different workflow while that
+      // winner holds the global worker lease.
+      if (await liveLeaseExists(sql, now)) return null;
+      continue;
+    }
     await sql.query(
       "update fleet_workflows set state='running', updated_at=now() where id=$1::text and state in ('queued','running','pending')",
       [workflow.id],
