@@ -220,7 +220,8 @@ export async function searchApprovedHostedMemory(
   const normalized = query.trim();
   if (normalized.length < 2 || normalized.length > 300) throw new Error("Memory search query must be between 2 and 300 characters.");
   const safeLimit = Math.max(1, Math.min(6, Math.floor(limit)));
-  const tenantId = hostedMcpTenantId(userId, surface);
+  // Marketplace memory uses the verified Better Auth user ID as its tenant key.
+  const tenantId = userId;
   const rows = await sql.query<{
     id: string; agent_slug: string; title: string; body: string; version: number; updated_at: string | Date;
   }>(
@@ -269,7 +270,8 @@ export async function createHostedMemoryProposal(
     provenance: { sourceType: "task_output", sourceRef },
   });
   assertNoLikelySecrets([parsed.title ?? "", parsed.body ?? "", parsed.reason, sourceRef]);
-  const tenantId = hostedMcpTenantId(input.userId, input.surface);
+  // Keep proposals in the same tenant namespace already consumed by the owner review UI.
+  const tenantId = input.userId;
   const id = createHash("sha256").update(JSON.stringify({
     tenantId, agentId: input.agentId, runId: input.runId, parsed,
   })).digest("hex").slice(0, 32);
