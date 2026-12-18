@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { isIP } from "node:net";
 import type { Sql } from "../db.ts";
-import { assertNoLikelySecrets, memoryProposalInputSchema } from "../../../server/agents/memory/store.ts";
+import { assertNoLikelySecrets, memoryProposalInputSchema } from "../../../server/agents/memory/validation.ts";
 import { agentRegistry } from "../../../server/agents/registry.ts";
 
 export const HOSTED_RESEARCH_AGENT_ID = "research-gyre" as const;
@@ -62,7 +61,7 @@ export function normalizeApprovedResearchHosts(input: unknown): string[] {
     let parsed: URL;
     try { parsed = new URL("https://" + host); }
     catch { throw new Error("An approved host is not a valid DNS hostname."); }
-    if (parsed.hostname !== host || parsed.pathname !== "/" || parsed.search || parsed.hash || isIP(host) !== 0) {
+    if (parsed.hostname !== host || parsed.pathname !== "/" || parsed.search || parsed.hash || isIpLiteral(host)) {
       throw new Error("Only exact DNS hostnames are accepted; IP addresses and URL components are blocked.");
     }
     if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
@@ -71,6 +70,10 @@ export function normalizeApprovedResearchHosts(input: unknown): string[] {
     hosts.add(host);
   }
   return [...hosts].sort();
+}
+
+function isIpLiteral(host: string): boolean {
+  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
 }
 
 function parseHosts(value: unknown): string[] {

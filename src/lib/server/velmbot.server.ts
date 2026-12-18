@@ -5,8 +5,6 @@ import { getSql, type Sql } from "@/lib/db";
 import { GuardError, guardRequest } from "@/lib/server/guard.server";
 import { listMarketplaceMemoryProposals } from "@/lib/server/market-memory.server";
 import { diagnoseInference } from "../../../server/agents/runtime-env.ts";
-import { agentRegistry } from "../../../server/agents/registry.ts";
-import { createLocalMcpToolRuntime } from "../../../server/agents/mcp/registry.ts";
 import { getHostedResearchGrant, getHostedMemoryGrants, listHostedAgentOptions, saveHostedResearchGrant, saveHostedMemoryGrants } from "@/lib/server/mcp-grants.server";
 import { classifyFleetMessage, conversationalReply } from "../../../server/agents/fleet-control.ts";
 import {
@@ -377,16 +375,9 @@ export async function getAdminOverview(request: Request): Promise<Response> {
       listMarketplaceMemoryProposals(sql, user.id),
     ]);
 
-    let ownerToolNames: string[] = [];
-    const ownerTenantId = env("AXON_OWNER_TENANT_ID");
-    if (ownerTenantId) {
-      try {
-        const runtime = createLocalMcpToolRuntime(ownerTenantId);
-        for (const agentId of Object.keys(agentRegistry)) {
-          ownerToolNames.push(...runtime.listTools({ tenantId: ownerTenantId, agentId, runId: "admin-status" }).map((tool) => tool.name));
-        }
-      } catch { ownerToolNames = []; }
-    }
+    // Filesystem-backed local MCP tools are intentionally not loaded by the Cloudflare Worker.
+    // Persisted owner grants and hosted tool availability are reported separately below.
+    const ownerToolNames: string[] = [];
 
     const [hostedResearchGrant, hostedMemoryGrants] = await Promise.all([
       getHostedResearchGrant(sql, user.id),
