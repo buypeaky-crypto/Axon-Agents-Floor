@@ -4,6 +4,8 @@ import { Activity, ArrowUpRight, Bot, Check, CircleAlert, Clock3, Database, Mess
 import { SiteShell } from "@/components/site-shell";
 import { Button } from "@/components/ui/button";
 
+type HostedResearchGrant = { enabled: boolean; resources: { hosts: string[] }; updatedAt: string } | null;
+
 export const Route = createFileRoute("/admin")({ component: AdminPage });
 
 type Proposal = {
@@ -44,19 +46,35 @@ function AdminPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState("");
+  const [researchHosts, setResearchHosts] = useState("");
+  const [researchEnabled, setResearchEnabled] = useState(false);
+  const [researchSaving, setResearchSaving] = useState(false);
+  const [researchFeedback, setResearchFeedback] = useState("");
 
   async function load() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/admin/overview", { credentials: "same-origin", cache: "no-store" });
+      const [response, grantResponse] = await Promise.all([
+        fetch("/api/admin/overview", { credentials: "same-origin", cache: "no-store" }),
+        fetch("/api/admin/tool-grants", { credentials: "same-origin", cache: "no-store" }),
+      ]);
       const payload = await response.json() as Overview & { error?: string };
-      if (response.status === 401) {
+      if (response.status === 401 || grantResponse.status === 401) {
         window.location.href = "/login?redirect=%2Fadmin";
         return;
       }
       if (!response.ok) throw new Error(payload.error || "Admin overview is unavailable.");
       setData(payload);
+      if (grantResponse.ok) {
+        const grantPayload = await grantResponse.json() as { grant: HostedResearchGrant };
+        setResearchHosts(grantPayload.grant?.resources.hosts.join("\\n") ?? "");
+        setResearchEnabled(grantPayload.grant?.enabled ?? false);
+        setResearchFeedback("");
+      } else {
+        const grantPayload = await grantResponse.json() as { error?: string };
+        setResearchFeedback(grantPayload.error || "Hosted research settings are unavailable.");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Admin overview is unavailable.");
     } finally {
@@ -65,6 +83,34 @@ function AdminPage() {
   }
 
   useEffect(() => { void load(); }, []);
+
+  async function saveResearchAccess() {
+    setResearchSaving(true);
+    setResearchFeedback("");
+    try {
+      const hosts = researchHosts
+        .split(/[\\s,]+/)
+        .map((host) => host.trim())
+        .filter(Boolean);
+      const response = await fetch("/api/admin/tool-grants", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: researchEnabled, hosts }),
+      });
+      const payload = await response.json() as { grant?: HostedResearchGrant; error?: string };
+      if (!response.ok || !payload.grant) throw new Error(payload.error || "Research permissions could not be saved.");
+      setResearchHosts(payload.grant.resources.hosts.join("\\n"));
+      setResearchEnabled(payload.grant.enabled);
+      setResearchFeedback(payload.grant.enabled
+        ? "Saved. Research Gyre can now use the approved public hosts on owner tasks."
+        : "Saved. Hosted public research is disabled.");
+    } catch (err) {
+      setResearchFeedback(err instanceof Error ? err.message : "Research permissions could not be saved.");
+    } finally {
+      setResearchSaving(false);
+    }
+  }
 
   async function decide(proposal: Proposal, decision: "approve" | "reject") {
     const phrase = (decision === "approve" ? "APPROVE " : "REJECT ") + proposal.id;
@@ -146,6 +192,40 @@ function AdminPage() {
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                 This project currently supports the OpenRouter Free route or local Ollama in the orchestrator. On Vercel, use OpenRouter Free with a server-side API key; local Ollama is not a hosted inference service.
               </p>
+            </section>
+
+            <section className="mt-10 rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <div>
+                <h2 className="font-display text-2xl font-medium">Research Gyre · approved public sources</h2>
+                <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+                  Allowlist exact HTTPS hostnames for the Research Gyre specialist on this owner account. One public page per worker run, read-only GET, pinned public DNS, bounded redirects, and a hashed audit record. No wildcard hosts, IP addresses, private destinations, shared credentials, or paid scraping providers.
+                </p>
+              </div>
+              <label className="mt-5 block text-sm font-medium" htmlFor="research-hosts">Approved hostnames</label>
+              <textarea
+                id="research-hosts"
+                value={researchHosts}
+                onChange={(event) => setResearchHosts(event.target.value)}
+                rows={3}
+                placeholder={"docs.example.com\\nwww.example.com"}
+                className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm outline-none focus:ring-2 focus:ring-ring"
+              />
+              <p className="mt-2 text-xs text-muted-foreground">Enter one hostname per line, without https://, paths, ports, or wildcards. Maximum 20 exact hosts.</p>
+              <label className="mt-4 flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={researchEnabled}
+                  onChange={(event) => setResearchEnabled(event.target.checked)}
+                  className="size-4 accent-current"
+                />
+                Enable this grant for Research Gyre on owner tasks
+              </label>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button disabled={researchSaving} onClick={() => void saveResearchAccess()}>
+                  {researchSaving ? "Saving…" : "Save research permissions"}
+                </Button>
+                <span role="status" className="text-xs text-muted-foreground">{researchFeedback || (researchEnabled ? "Grant enabled" : "Default deny · no hosted research grant enabled")}</span>
+              </div>
             </section>
 
             <section className="mt-10 grid gap-8 xl:grid-cols-[1.1fr_0.9fr]">
