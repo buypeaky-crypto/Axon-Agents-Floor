@@ -45,3 +45,7 @@ jobs:
 
       - name: Production bundle (without database migration)
         run: npm exec -- node scripts/with-app-env.mjs vite build
+
+      - name: Cloudflare Worker bundle (migration branch only)
+        if: github.ref == 'refs/heads/feat/cloudflare-workers-migration' || github.head_ref == 'feat/cloudflare-workers-migration'
+        run: npm run build:cloudflare
