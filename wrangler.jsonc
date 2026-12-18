@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "axon-agents-floor",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-12-18",
+  "observability": {
+    "enabled": true
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "REPLACE_WITH_AXON_NEON_HYPERDRIVE_ID"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/15 * * * *",
+      "0 */6 * * *"
+    ]
+  }
+}
