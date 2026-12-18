@@ -201,6 +201,10 @@ export default defineConfig(({ command, isPreview }) => {
         replacement: fileURLToPath(new URL("./server/agents/https-research.cloudflare.ts", import.meta.url)),
       },
       {
+        find: /[/\\]src[/\\]lib[/\\]server[/\\]paypal-house\\.server\\.ts$/,
+        replacement: fileURLToPath(new URL("./src/lib/server/paypal-house.cloudflare.server.ts", import.meta.url)),
+      },
+      {
         find: "@electric-sql/pglite",
         replacement: fileURLToPath(new URL("./server/agents/pglite-unavailable.cloudflare.ts", import.meta.url)),
       },
@@ -215,7 +219,7 @@ export default defineConfig(({ command, isPreview }) => {
     appEnvPlugin(),
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
     grokPwaPlugin(),
-    paypalHousePlugin(),
+    ...(cloudflareTarget ? [] : [paypalHousePlugin()]),
     tailwindcss(),
     tanstackStart(),
     ...((command === "build" || isPreview) && !cloudflareTarget
