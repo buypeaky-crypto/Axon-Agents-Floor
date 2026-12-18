@@ -1,6 +1,8 @@
 name: Cloudflare migration lock sync
 
 on:
+  push:
+    branches: [feat/cloudflare-workers-migration]
   workflow_dispatch:
 
 permissions:
