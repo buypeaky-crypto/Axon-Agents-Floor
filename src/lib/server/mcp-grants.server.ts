@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import type { Sql } from "../db.ts";
-import { assertNoLikelySecrets, memoryProposalInputSchema } from "../../../server/agents/memory/store.ts";
+import { assertNoLikelySecrets, memoryProposalInputSchema } from "../../../server/agents/memory/schemas.ts";
 import { agentRegistry } from "../../../server/agents/registry.ts";
 
 export const HOSTED_RESEARCH_AGENT_ID = "research-gyre" as const;
