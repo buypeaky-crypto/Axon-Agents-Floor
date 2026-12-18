@@ -39,8 +39,8 @@ type Overview = {
     ownerTenantConfigured: boolean;
     ownerToolCount: number;
     ownerTools: string[];
-    hostedResearchGrant: HostedResearchGrant;\
-    hostedMemoryGrants: HostedMemoryGrant[];\
+    hostedResearchGrant: HostedResearchGrant;
+    hostedMemoryGrants: HostedMemoryGrant[];
     hostedAgentOptions: HostedAgentOption[];
   };
   owner: { email: string };
@@ -54,9 +54,9 @@ function AdminPage() {
   const [researchHosts, setResearchHosts] = useState("");
   const [researchEnabled, setResearchEnabled] = useState(false);
   const [researchSaving, setResearchSaving] = useState(false);
-  const [researchFeedback, setResearchFeedback] = useState("");\
-  const [memoryGrantValues, setMemoryGrantValues] = useState<Record<string, { search: boolean; propose: boolean }>>({});\
-  const [memorySaving, setMemorySaving] = useState(false);\
+  const [researchFeedback, setResearchFeedback] = useState("");
+  const [memoryGrantValues, setMemoryGrantValues] = useState<Record<string, { search: boolean; propose: boolean }>>({});
+  const [memorySaving, setMemorySaving] = useState(false);
   const [memoryFeedback, setMemoryFeedback] = useState("");
 
   async function load() {
