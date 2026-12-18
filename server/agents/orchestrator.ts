@@ -7,6 +7,7 @@ import { createExecutionGuard, getExecutionLimits, getModelCandidates, getMaxPar
 import { routeTask } from "./router.ts";
 import { getLocalOllamaConfig } from "./local-runtime.ts";
 import { describeEmptyOpenRouterCompletion, getOpenRouterFreeConfig, getOpenRouterMaxTokens } from "./hosted-runtime.ts";
+import { diagnoseInference, runtimeProcessEnv } from "./runtime-env.ts";
 import { collectPublicPageContext } from "./browser-research.ts";
 import type { AgentCard, AgentRun, RouterDecision, WeightedMergeResult } from "./types.ts";
 import { createLocalMcpToolRuntime, toOpenAIToolDefinitions, type TenantMcpToolRuntime, type ToolExecutionContext } from "./mcp/registry.ts";
@@ -42,13 +43,17 @@ async function callModel(
   toolContext: ToolExecutionContext | undefined,
   executionGuard: ExecutionGuard,
 ): Promise<{ answer: string; modelUsed: string }> {
-  const provider = (process.env.AXON_MODEL_PROVIDER || "ollama").trim().toLowerCase();
+  const diagnosis = diagnoseInference();
+  if (!diagnosis.configured) {
+    throw new Error(diagnosis.reason || "Inference is not configured.");
+  }
+  const provider = diagnosis.provider;
   let model: string;
   let chatCompletionsUrl: string;
   let headers: Record<string, string>;
 
   if (provider === "openrouter") {
-    const config = getOpenRouterFreeConfig();
+    const config = getOpenRouterFreeConfig(runtimeProcessEnv());
     model = config.model;
     chatCompletionsUrl = config.chatCompletionsUrl;
     headers = config.headers;

@@ -11,12 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
-import { Route as AdminVelmbotRouteImport } from './routes/admin.velmbot'
-import { Route as ChatRouteImport } from './routes/chat'
-import { Route as ApiAdminOverviewRouteImport } from './routes/api/admin/overview'
-import { Route as ApiVelmbotChatRouteImport } from './routes/api/velmbot/chat'
-import { Route as ApiVelmbotConversationsRouteImport } from './routes/api/velmbot/conversations'
 import { Route as AssayRouteImport } from './routes/assay'
+import { Route as ChatRouteImport } from './routes/chat'
 import { Route as ConduitRouteImport } from './routes/conduit'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DevelopersRouteImport } from './routes/developers'
@@ -38,6 +34,8 @@ import { Route as TermsRouteImport } from './routes/terms'
 import { Route as TrawlRouteImport } from './routes/trawl'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WardenRouteImport } from './routes/warden'
+import { Route as DotwellKnownAxonSsoDotjwksRouteImport } from './routes/[.]well-known/axon-sso[.]jwks'
+import { Route as AdminVelmbotRouteImport } from './routes/admin.velmbot'
 import { Route as AgentsSlugRouteImport } from './routes/agents.$slug'
 import { Route as ApiAgentsRouteImport } from './routes/api/agents'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
@@ -50,17 +48,23 @@ import { Route as LibrarySlugRouteImport } from './routes/library_.$slug'
 import { Route as PayIdRouteImport } from './routes/pay_.$id'
 import { Route as PaypalIdRouteImport } from './routes/paypal_.$id'
 import { Route as StudioNewRouteImport } from './routes/studio_.new'
+import { Route as ApiAdminOverviewRouteImport } from './routes/api/admin/overview'
 import { Route as ApiAgentsAgentIdRouteImport } from './routes/api/agents.$agentId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiCoinbaseWebhookRouteImport } from './routes/api/coinbase/webhook'
-import { Route as ApiPaypalWebhookRouteImport } from './routes/api/paypal/webhook'
 import { Route as ApiMemoryProposalsRouteImport } from './routes/api/memory/proposals'
+import { Route as ApiPaypalWebhookRouteImport } from './routes/api/paypal/webhook'
 import { Route as ApiScoutTickRouteImport } from './routes/api/scout/tick'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTasksTaskIdRouteImport } from './routes/api/tasks.$taskId'
+import { Route as ApiVelmbotChatRouteImport } from './routes/api/velmbot/chat'
+import { Route as ApiVelmbotConversationsRouteImport } from './routes/api/velmbot/conversations'
 import { Route as ApiWeightsSlugRouteImport } from './routes/api/weights.$slug'
 import { Route as StudioTuneSlugRouteImport } from './routes/studio_.tune.$slug'
 import { Route as ApiOrdersOrderIDCaptureRouteImport } from './routes/api/orders.$orderID.capture'
+import { Route as ApiSsoAxonCallbackRouteImport } from './routes/api/sso/axon/callback'
+import { Route as ApiSsoAxonExchangeRouteImport } from './routes/api/sso/axon/exchange'
+import { Route as ApiSsoAxonStartRouteImport } from './routes/api/sso/axon/start'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -72,34 +76,14 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminVelmbotRoute = AdminVelmbotRouteImport.update({
-  id: '/admin/velmbot',
-  path: '/admin/velmbot',
+const AssayRoute = AssayRouteImport.update({
+  id: '/assay',
+  path: '/assay',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAdminOverviewRoute = ApiAdminOverviewRouteImport.update({
-  id: '/api/admin/overview',
-  path: '/api/admin/overview',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiVelmbotChatRoute = ApiVelmbotChatRouteImport.update({
-  id: '/api/velmbot/chat',
-  path: '/api/velmbot/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiVelmbotConversationsRoute = ApiVelmbotConversationsRouteImport.update({
-  id: '/api/velmbot/conversations',
-  path: '/api/velmbot/conversations',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AssayRoute = AssayRouteImport.update({
-  id: '/assay',
-  path: '/assay',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConduitRoute = ConduitRouteImport.update({
@@ -207,6 +191,17 @@ const WardenRoute = WardenRouteImport.update({
   path: '/warden',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownAxonSsoDotjwksRoute =
+  DotwellKnownAxonSsoDotjwksRouteImport.update({
+    id: '/.well-known/axon-sso.jwks',
+    path: '/.well-known/axon-sso.jwks',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const AdminVelmbotRoute = AdminVelmbotRouteImport.update({
+  id: '/velmbot',
+  path: '/velmbot',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AgentsSlugRoute = AgentsSlugRouteImport.update({
   id: '/agents/$slug',
   path: '/agents/$slug',
@@ -267,6 +262,11 @@ const StudioNewRoute = StudioNewRouteImport.update({
   path: '/studio/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminOverviewRoute = ApiAdminOverviewRouteImport.update({
+  id: '/api/admin/overview',
+  path: '/api/admin/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAgentsAgentIdRoute = ApiAgentsAgentIdRouteImport.update({
   id: '/$agentId',
   path: '/$agentId',
@@ -282,6 +282,11 @@ const ApiCoinbaseWebhookRoute = ApiCoinbaseWebhookRouteImport.update({
   path: '/api/coinbase/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMemoryProposalsRoute = ApiMemoryProposalsRouteImport.update({
+  id: '/api/memory/proposals',
+  path: '/api/memory/proposals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPaypalWebhookRoute = ApiPaypalWebhookRouteImport.update({
   id: '/api/paypal/webhook',
   path: '/api/paypal/webhook',
@@ -290,11 +295,6 @@ const ApiPaypalWebhookRoute = ApiPaypalWebhookRouteImport.update({
 const ApiScoutTickRoute = ApiScoutTickRouteImport.update({
   id: '/api/scout/tick',
   path: '/api/scout/tick',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMemoryProposalsRoute = ApiMemoryProposalsRouteImport.update({
-  id: '/api/memory/proposals',
-  path: '/api/memory/proposals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
@@ -306,6 +306,16 @@ const ApiTasksTaskIdRoute = ApiTasksTaskIdRouteImport.update({
   id: '/$taskId',
   path: '/$taskId',
   getParentRoute: () => ApiTasksRoute,
+} as any)
+const ApiVelmbotChatRoute = ApiVelmbotChatRouteImport.update({
+  id: '/api/velmbot/chat',
+  path: '/api/velmbot/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVelmbotConversationsRoute = ApiVelmbotConversationsRouteImport.update({
+  id: '/api/velmbot/conversations',
+  path: '/api/velmbot/conversations',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWeightsSlugRoute = ApiWeightsSlugRouteImport.update({
   id: '/api/weights/$slug',
@@ -322,10 +332,27 @@ const ApiOrdersOrderIDCaptureRoute = ApiOrdersOrderIDCaptureRouteImport.update({
   path: '/$orderID/capture',
   getParentRoute: () => ApiOrdersRoute,
 } as any)
+const ApiSsoAxonCallbackRoute = ApiSsoAxonCallbackRouteImport.update({
+  id: '/api/sso/axon/callback',
+  path: '/api/sso/axon/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSsoAxonExchangeRoute = ApiSsoAxonExchangeRouteImport.update({
+  id: '/api/sso/axon/exchange',
+  path: '/api/sso/axon/exchange',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSsoAxonStartRoute = ApiSsoAxonStartRouteImport.update({
+  id: '/api/sso/axon/start',
+  path: '/api/sso/axon/start',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/assay': typeof AssayRoute
+  '/chat': typeof ChatRoute
   '/conduit': typeof ConduitRoute
   '/contact': typeof ContactRoute
   '/developers': typeof DevelopersRoute
@@ -347,12 +374,8 @@ export interface FileRoutesByFullPath {
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
   '/warden': typeof WardenRoute
-  '/admin': typeof AdminRoute
+  '/.well-known/axon-sso.jwks': typeof DotwellKnownAxonSsoDotjwksRoute
   '/admin/velmbot': typeof AdminVelmbotRoute
-  '/chat': typeof ChatRoute
-  '/api/admin/overview': typeof ApiAdminOverviewRoute
-  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
-  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/agents/$slug': typeof AgentsSlugRoute
   '/api/agents': typeof ApiAgentsRouteWithChildren
   '/api/chat': typeof ApiChatRoute
@@ -365,21 +388,29 @@ export interface FileRoutesByFullPath {
   '/pay/$id': typeof PayIdRoute
   '/paypal/$id': typeof PaypalIdRoute
   '/studio/new': typeof StudioNewRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
   '/api/agents/$agentId': typeof ApiAgentsAgentIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
+  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
-  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
+  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
+  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/api/weights/$slug': typeof ApiWeightsSlugRoute
   '/studio/tune/$slug': typeof StudioTuneSlugRoute
   '/api/orders/$orderID/capture': typeof ApiOrdersOrderIDCaptureRoute
+  '/api/sso/axon/callback': typeof ApiSsoAxonCallbackRoute
+  '/api/sso/axon/exchange': typeof ApiSsoAxonExchangeRoute
+  '/api/sso/axon/start': typeof ApiSsoAxonStartRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/assay': typeof AssayRoute
+  '/chat': typeof ChatRoute
   '/conduit': typeof ConduitRoute
   '/contact': typeof ContactRoute
   '/developers': typeof DevelopersRoute
@@ -401,12 +432,8 @@ export interface FileRoutesByTo {
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
   '/warden': typeof WardenRoute
-  '/admin': typeof AdminRoute
+  '/.well-known/axon-sso.jwks': typeof DotwellKnownAxonSsoDotjwksRoute
   '/admin/velmbot': typeof AdminVelmbotRoute
-  '/chat': typeof ChatRoute
-  '/api/admin/overview': typeof ApiAdminOverviewRoute
-  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
-  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/agents/$slug': typeof AgentsSlugRoute
   '/api/agents': typeof ApiAgentsRouteWithChildren
   '/api/chat': typeof ApiChatRoute
@@ -419,22 +446,30 @@ export interface FileRoutesByTo {
   '/pay/$id': typeof PayIdRoute
   '/paypal/$id': typeof PaypalIdRoute
   '/studio/new': typeof StudioNewRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
   '/api/agents/$agentId': typeof ApiAgentsAgentIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
+  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
-  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
+  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
+  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/api/weights/$slug': typeof ApiWeightsSlugRoute
   '/studio/tune/$slug': typeof StudioTuneSlugRoute
   '/api/orders/$orderID/capture': typeof ApiOrdersOrderIDCaptureRoute
+  '/api/sso/axon/callback': typeof ApiSsoAxonCallbackRoute
+  '/api/sso/axon/exchange': typeof ApiSsoAxonExchangeRoute
+  '/api/sso/axon/start': typeof ApiSsoAxonStartRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
   '/assay': typeof AssayRoute
+  '/chat': typeof ChatRoute
   '/conduit': typeof ConduitRoute
   '/contact': typeof ContactRoute
   '/developers': typeof DevelopersRoute
@@ -456,12 +491,8 @@ export interface FileRoutesById {
   '/trawl': typeof TrawlRoute
   '/wallet': typeof WalletRoute
   '/warden': typeof WardenRoute
-  '/admin': typeof AdminRoute
+  '/.well-known/axon-sso.jwks': typeof DotwellKnownAxonSsoDotjwksRoute
   '/admin/velmbot': typeof AdminVelmbotRoute
-  '/chat': typeof ChatRoute
-  '/api/admin/overview': typeof ApiAdminOverviewRoute
-  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
-  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/agents/$slug': typeof AgentsSlugRoute
   '/api/agents': typeof ApiAgentsRouteWithChildren
   '/api/chat': typeof ApiChatRoute
@@ -474,23 +505,31 @@ export interface FileRoutesById {
   '/pay_/$id': typeof PayIdRoute
   '/paypal_/$id': typeof PaypalIdRoute
   '/studio_/new': typeof StudioNewRoute
+  '/api/admin/overview': typeof ApiAdminOverviewRoute
   '/api/agents/$agentId': typeof ApiAgentsAgentIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/coinbase/webhook': typeof ApiCoinbaseWebhookRoute
+  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/paypal/webhook': typeof ApiPaypalWebhookRoute
   '/api/scout/tick': typeof ApiScoutTickRoute
-  '/api/memory/proposals': typeof ApiMemoryProposalsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/tasks/$taskId': typeof ApiTasksTaskIdRoute
+  '/api/velmbot/chat': typeof ApiVelmbotChatRoute
+  '/api/velmbot/conversations': typeof ApiVelmbotConversationsRoute
   '/api/weights/$slug': typeof ApiWeightsSlugRoute
   '/studio_/tune/$slug': typeof StudioTuneSlugRoute
   '/api/orders/$orderID/capture': typeof ApiOrdersOrderIDCaptureRoute
+  '/api/sso/axon/callback': typeof ApiSsoAxonCallbackRoute
+  '/api/sso/axon/exchange': typeof ApiSsoAxonExchangeRoute
+  '/api/sso/axon/start': typeof ApiSsoAxonStartRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/assay'
+    | '/chat'
     | '/conduit'
     | '/contact'
     | '/developers'
@@ -512,12 +551,8 @@ export interface FileRouteTypes {
     | '/trawl'
     | '/wallet'
     | '/warden'
-    | '/admin'
+    | '/.well-known/axon-sso.jwks'
     | '/admin/velmbot'
-    | '/chat'
-    | '/api/admin/overview'
-    | '/api/velmbot/chat'
-    | '/api/velmbot/conversations'
     | '/agents/$slug'
     | '/api/agents'
     | '/api/chat'
@@ -530,21 +565,29 @@ export interface FileRouteTypes {
     | '/pay/$id'
     | '/paypal/$id'
     | '/studio/new'
+    | '/api/admin/overview'
     | '/api/agents/$agentId'
     | '/api/auth/$'
     | '/api/coinbase/webhook'
+    | '/api/memory/proposals'
     | '/api/paypal/webhook'
     | '/api/scout/tick'
-    | '/api/memory/proposals'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
+    | '/api/velmbot/chat'
+    | '/api/velmbot/conversations'
     | '/api/weights/$slug'
     | '/studio/tune/$slug'
     | '/api/orders/$orderID/capture'
+    | '/api/sso/axon/callback'
+    | '/api/sso/axon/exchange'
+    | '/api/sso/axon/start'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/assay'
+    | '/chat'
     | '/conduit'
     | '/contact'
     | '/developers'
@@ -566,12 +609,8 @@ export interface FileRouteTypes {
     | '/trawl'
     | '/wallet'
     | '/warden'
-    | '/admin'
+    | '/.well-known/axon-sso.jwks'
     | '/admin/velmbot'
-    | '/chat'
-    | '/api/admin/overview'
-    | '/api/velmbot/chat'
-    | '/api/velmbot/conversations'
     | '/agents/$slug'
     | '/api/agents'
     | '/api/chat'
@@ -584,21 +623,29 @@ export interface FileRouteTypes {
     | '/pay/$id'
     | '/paypal/$id'
     | '/studio/new'
+    | '/api/admin/overview'
     | '/api/agents/$agentId'
     | '/api/auth/$'
     | '/api/coinbase/webhook'
+    | '/api/memory/proposals'
     | '/api/paypal/webhook'
     | '/api/scout/tick'
-    | '/api/memory/proposals'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
+    | '/api/velmbot/chat'
+    | '/api/velmbot/conversations'
     | '/api/weights/$slug'
     | '/studio/tune/$slug'
     | '/api/orders/$orderID/capture'
+    | '/api/sso/axon/callback'
+    | '/api/sso/axon/exchange'
+    | '/api/sso/axon/start'
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/assay'
+    | '/chat'
     | '/conduit'
     | '/contact'
     | '/developers'
@@ -620,12 +667,8 @@ export interface FileRouteTypes {
     | '/trawl'
     | '/wallet'
     | '/warden'
-    | '/admin'
+    | '/.well-known/axon-sso.jwks'
     | '/admin/velmbot'
-    | '/chat'
-    | '/api/admin/overview'
-    | '/api/velmbot/chat'
-    | '/api/velmbot/conversations'
     | '/agents/$slug'
     | '/api/agents'
     | '/api/chat'
@@ -638,28 +681,30 @@ export interface FileRouteTypes {
     | '/pay_/$id'
     | '/paypal_/$id'
     | '/studio_/new'
+    | '/api/admin/overview'
     | '/api/agents/$agentId'
     | '/api/auth/$'
     | '/api/coinbase/webhook'
+    | '/api/memory/proposals'
     | '/api/paypal/webhook'
     | '/api/scout/tick'
-    | '/api/memory/proposals'
     | '/api/stripe/webhook'
     | '/api/tasks/$taskId'
+    | '/api/velmbot/chat'
+    | '/api/velmbot/conversations'
     | '/api/weights/$slug'
     | '/studio_/tune/$slug'
     | '/api/orders/$orderID/capture'
+    | '/api/sso/axon/callback'
+    | '/api/sso/axon/exchange'
+    | '/api/sso/axon/start'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRoute
-  AdminVelmbotRoute: typeof AdminVelmbotRoute
-  ChatRoute: typeof ChatRoute
-  ApiAdminOverviewRoute: typeof ApiAdminOverviewRoute
-  ApiVelmbotChatRoute: typeof ApiVelmbotChatRoute
-  ApiVelmbotConversationsRoute: typeof ApiVelmbotConversationsRoute
+  AdminRoute: typeof AdminRouteWithChildren
   AssayRoute: typeof AssayRoute
+  ChatRoute: typeof ChatRoute
   ConduitRoute: typeof ConduitRoute
   ContactRoute: typeof ContactRoute
   DevelopersRoute: typeof DevelopersRoute
@@ -681,6 +726,7 @@ export interface RootRouteChildren {
   TrawlRoute: typeof TrawlRoute
   WalletRoute: typeof WalletRoute
   WardenRoute: typeof WardenRoute
+  DotwellKnownAxonSsoDotjwksRoute: typeof DotwellKnownAxonSsoDotjwksRoute
   AgentsSlugRoute: typeof AgentsSlugRoute
   ApiAgentsRoute: typeof ApiAgentsRouteWithChildren
   ApiChatRoute: typeof ApiChatRoute
@@ -692,14 +738,20 @@ export interface RootRouteChildren {
   PayIdRoute: typeof PayIdRoute
   PaypalIdRoute: typeof PaypalIdRoute
   StudioNewRoute: typeof StudioNewRoute
+  ApiAdminOverviewRoute: typeof ApiAdminOverviewRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiCoinbaseWebhookRoute: typeof ApiCoinbaseWebhookRoute
+  ApiMemoryProposalsRoute: typeof ApiMemoryProposalsRoute
   ApiPaypalWebhookRoute: typeof ApiPaypalWebhookRoute
   ApiScoutTickRoute: typeof ApiScoutTickRoute
-  ApiMemoryProposalsRoute: typeof ApiMemoryProposalsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiVelmbotChatRoute: typeof ApiVelmbotChatRoute
+  ApiVelmbotConversationsRoute: typeof ApiVelmbotConversationsRoute
   ApiWeightsSlugRoute: typeof ApiWeightsSlugRoute
   StudioTuneSlugRoute: typeof StudioTuneSlugRoute
+  ApiSsoAxonCallbackRoute: typeof ApiSsoAxonCallbackRoute
+  ApiSsoAxonExchangeRoute: typeof ApiSsoAxonExchangeRoute
+  ApiSsoAxonStartRoute: typeof ApiSsoAxonStartRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -711,11 +763,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/assay': {
       id: '/assay'
       path: '/assay'
       fullPath: '/assay'
       preLoaderRoute: typeof AssayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conduit': {
@@ -865,6 +931,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WardenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/axon-sso.jwks': {
+      id: '/.well-known/axon-sso.jwks'
+      path: '/.well-known/axon-sso.jwks'
+      fullPath: '/.well-known/axon-sso.jwks'
+      preLoaderRoute: typeof DotwellKnownAxonSsoDotjwksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/velmbot': {
+      id: '/admin/velmbot'
+      path: '/velmbot'
+      fullPath: '/admin/velmbot'
+      preLoaderRoute: typeof AdminVelmbotRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/agents/$slug': {
       id: '/agents/$slug'
       path: '/agents/$slug'
@@ -949,6 +1029,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudioNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/overview': {
+      id: '/api/admin/overview'
+      path: '/api/admin/overview'
+      fullPath: '/api/admin/overview'
+      preLoaderRoute: typeof ApiAdminOverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/agents/$agentId': {
       id: '/api/agents/$agentId'
       path: '/$agentId'
@@ -970,6 +1057,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCoinbaseWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/memory/proposals': {
+      id: '/api/memory/proposals'
+      path: '/api/memory/proposals'
+      fullPath: '/api/memory/proposals'
+      preLoaderRoute: typeof ApiMemoryProposalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/paypal/webhook': {
       id: '/api/paypal/webhook'
       path: '/api/paypal/webhook'
@@ -982,13 +1076,6 @@ declare module '@tanstack/react-router' {
       path: '/api/scout/tick'
       fullPath: '/api/scout/tick'
       preLoaderRoute: typeof ApiScoutTickRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/memory/proposals': {
-      id: '/api/memory/proposals'
-      path: '/api/memory/proposals'
-      fullPath: '/api/memory/proposals'
-      preLoaderRoute: typeof ApiMemoryProposalsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/stripe/webhook': {
@@ -1005,48 +1092,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTasksTaskIdRouteImport
       parentRoute: typeof ApiTasksRoute
     }
-    '/api/weights/$slug': {
-      id: '/api/weights/$slug'
-      path: '/api/weights/$slug'
-      fullPath: '/api/weights/$slug'
-      preLoaderRoute: typeof ApiWeightsSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/studio_/tune/$slug': {
-      id: '/studio_/tune/$slug'
-      path: '/studio/tune/$slug'
-      fullPath: '/studio/tune/$slug'
-      preLoaderRoute: typeof StudioTuneSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/velmbot': {
-      id: '/admin/velmbot'
-      path: '/admin/velmbot'
-      fullPath: '/admin/velmbot'
-      preLoaderRoute: typeof AdminVelmbotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chat': {
-      id: '/chat'
-      path: '/chat'
-      fullPath: '/chat'
-      preLoaderRoute: typeof ChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/admin/overview': {
-      id: '/api/admin/overview'
-      path: '/api/admin/overview'
-      fullPath: '/api/admin/overview'
-      preLoaderRoute: typeof ApiAdminOverviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/velmbot/chat': {
       id: '/api/velmbot/chat'
       path: '/api/velmbot/chat'
@@ -1061,6 +1106,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiVelmbotConversationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/weights/$slug': {
+      id: '/api/weights/$slug'
+      path: '/api/weights/$slug'
+      fullPath: '/api/weights/$slug'
+      preLoaderRoute: typeof ApiWeightsSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio_/tune/$slug': {
+      id: '/studio_/tune/$slug'
+      path: '/studio/tune/$slug'
+      fullPath: '/studio/tune/$slug'
+      preLoaderRoute: typeof StudioTuneSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/orders/$orderID/capture': {
       id: '/api/orders/$orderID/capture'
       path: '/$orderID/capture'
@@ -1068,8 +1127,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOrdersOrderIDCaptureRouteImport
       parentRoute: typeof ApiOrdersRoute
     }
+    '/api/sso/axon/callback': {
+      id: '/api/sso/axon/callback'
+      path: '/api/sso/axon/callback'
+      fullPath: '/api/sso/axon/callback'
+      preLoaderRoute: typeof ApiSsoAxonCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sso/axon/exchange': {
+      id: '/api/sso/axon/exchange'
+      path: '/api/sso/axon/exchange'
+      fullPath: '/api/sso/axon/exchange'
+      preLoaderRoute: typeof ApiSsoAxonExchangeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sso/axon/start': {
+      id: '/api/sso/axon/start'
+      path: '/api/sso/axon/start'
+      fullPath: '/api/sso/axon/start'
+      preLoaderRoute: typeof ApiSsoAxonStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
+
+interface AdminRouteChildren {
+  AdminVelmbotRoute: typeof AdminVelmbotRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminVelmbotRoute: AdminVelmbotRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface HeraldRouteChildren {
   HeraldCodeRoute: typeof HeraldCodeRoute
@@ -1120,13 +1210,9 @@ const ApiTasksRouteWithChildren = ApiTasksRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdminRoute: AdminRoute,
-  AdminVelmbotRoute: AdminVelmbotRoute,
-  ChatRoute: ChatRoute,
-  ApiAdminOverviewRoute: ApiAdminOverviewRoute,
-  ApiVelmbotChatRoute: ApiVelmbotChatRoute,
-  ApiVelmbotConversationsRoute: ApiVelmbotConversationsRoute,
+  AdminRoute: AdminRouteWithChildren,
   AssayRoute: AssayRoute,
+  ChatRoute: ChatRoute,
   ConduitRoute: ConduitRoute,
   ContactRoute: ContactRoute,
   DevelopersRoute: DevelopersRoute,
@@ -1148,6 +1234,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrawlRoute: TrawlRoute,
   WalletRoute: WalletRoute,
   WardenRoute: WardenRoute,
+  DotwellKnownAxonSsoDotjwksRoute: DotwellKnownAxonSsoDotjwksRoute,
   AgentsSlugRoute: AgentsSlugRoute,
   ApiAgentsRoute: ApiAgentsRouteWithChildren,
   ApiChatRoute: ApiChatRoute,
@@ -1159,14 +1246,20 @@ const rootRouteChildren: RootRouteChildren = {
   PayIdRoute: PayIdRoute,
   PaypalIdRoute: PaypalIdRoute,
   StudioNewRoute: StudioNewRoute,
+  ApiAdminOverviewRoute: ApiAdminOverviewRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiCoinbaseWebhookRoute: ApiCoinbaseWebhookRoute,
+  ApiMemoryProposalsRoute: ApiMemoryProposalsRoute,
   ApiPaypalWebhookRoute: ApiPaypalWebhookRoute,
   ApiScoutTickRoute: ApiScoutTickRoute,
-  ApiMemoryProposalsRoute: ApiMemoryProposalsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiVelmbotChatRoute: ApiVelmbotChatRoute,
+  ApiVelmbotConversationsRoute: ApiVelmbotConversationsRoute,
   ApiWeightsSlugRoute: ApiWeightsSlugRoute,
   StudioTuneSlugRoute: StudioTuneSlugRoute,
+  ApiSsoAxonCallbackRoute: ApiSsoAxonCallbackRoute,
+  ApiSsoAxonExchangeRoute: ApiSsoAxonExchangeRoute,
+  ApiSsoAxonStartRoute: ApiSsoAxonStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
