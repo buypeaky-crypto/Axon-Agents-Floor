@@ -68,7 +68,7 @@ function AdminPage() {
       setData(payload);
       if (grantResponse.ok) {
         const grantPayload = await grantResponse.json() as { grant: HostedResearchGrant };
-        setResearchHosts(grantPayload.grant?.resources.hosts.join("\\n") ?? "");
+        setResearchHosts(grantPayload.grant?.resources.hosts.join("\n") ?? "");
         setResearchEnabled(grantPayload.grant?.enabled ?? false);
         setResearchFeedback("");
       } else {
@@ -89,7 +89,7 @@ function AdminPage() {
     setResearchFeedback("");
     try {
       const hosts = researchHosts
-        .split(/[\\s,]+/)
+        .split(/[\s,]+/)
         .map((host) => host.trim())
         .filter(Boolean);
       const response = await fetch("/api/admin/tool-grants", {
@@ -100,7 +100,7 @@ function AdminPage() {
       });
       const payload = await response.json() as { grant?: HostedResearchGrant; error?: string };
       if (!response.ok || !payload.grant) throw new Error(payload.error || "Research permissions could not be saved.");
-      setResearchHosts(payload.grant.resources.hosts.join("\\n"));
+      setResearchHosts(payload.grant.resources.hosts.join("\n"));
       setResearchEnabled(payload.grant.enabled);
       setResearchFeedback(payload.grant.enabled
         ? "Saved. Research Gyre can now use the approved public hosts on owner tasks."
@@ -207,7 +207,7 @@ function AdminPage() {
                 value={researchHosts}
                 onChange={(event) => setResearchHosts(event.target.value)}
                 rows={3}
-                placeholder={"docs.example.com\\nwww.example.com"}
+                placeholder={"docs.example.com\nwww.example.com"}
                 className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm outline-none focus:ring-2 focus:ring-ring"
               />
               <p className="mt-2 text-xs text-muted-foreground">Enter one hostname per line, without https://, paths, ports, or wildcards. Maximum 20 exact hosts.</p>
