@@ -4,10 +4,14 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db.ts";
 import {
-  createHostedMemoryProposal,\n  getHostedMemoryGrants,\n  getHostedResearchGrant,
+  createHostedMemoryProposal,\
+  getHostedMemoryGrants,\
+  getHostedResearchGrant,
   hostedMcpTenantId,
   loadHostedMcpPolicy,
-  normalizeApprovedResearchHosts,\n  saveHostedMemoryGrants,\n  searchApprovedHostedMemory,
+  normalizeApprovedResearchHosts,\
+  saveHostedMemoryGrants,\
+  searchApprovedHostedMemory,
   recordHostedMcpAudit,
   saveHostedResearchGrant,
 } from "./mcp-grants.server.ts";
