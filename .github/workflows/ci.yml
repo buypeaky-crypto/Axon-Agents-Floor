@@ -37,6 +37,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Lint changed TypeScript files
+        run: npx eslint server/agents/router.ts server/agents/weighted-team.test.ts src/lib/server/fleet-worker.server.ts src/lib/server/fleet-worker.test.ts
+
       - name: Tests
         run: npm run test:ci
 
