@@ -4,6 +4,7 @@ import { generateKeyPairSync, type KeyObject } from "node:crypto";
 import { SignJWT, exportJWK, type JWK } from "jose";
 import {
   gateIdentityEnabled,
+  shouldWarnAuthUnavailable,
   gateIdentityFromHeaders,
   gateIdentityUserInfo,
   gateKeyResolver,
@@ -491,5 +492,24 @@ describe("sessionBoundToGateIdentity", () => {
       false,
     );
     assert.equal(sessionBoundToGateIdentity([], "user-1", provider), false);
+  });
+});
+
+
+describe("shouldWarnAuthUnavailable", () => {
+  it("does not warn when the AgentFloor/Gate identity path is enabled", () => {
+    assert.equal(shouldWarnAuthUnavailable(true, false, true), false);
+  });
+
+  it("warns only when a database exists and both auth paths are disabled", () => {
+    assert.equal(shouldWarnAuthUnavailable(true, false, false), true);
+  });
+
+  it("does not warn when no database is configured", () => {
+    assert.equal(shouldWarnAuthUnavailable(false, false, false), false);
+  });
+
+  it("does not warn when Better Auth is configured", () => {
+    assert.equal(shouldWarnAuthUnavailable(true, true, false), false);
   });
 });
