@@ -212,7 +212,7 @@ export default defineConfig(({ command, isPreview }) => {
   },
   plugins: [
     ...(cloudflareTarget ? [cloudflare({ viteEnvironment: { name: "ssr" } })] : []),
-    pgliteBootstrapPlugin(),
+    ...(cloudflareTarget ? [] : [pgliteBootstrapPlugin()]),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
