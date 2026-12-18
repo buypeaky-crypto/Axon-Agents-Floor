@@ -15,7 +15,6 @@ export default defineConfig({
     compatibilityDate: "2026-12-18",
     observability: { enabled: true },
     env: {
-      AXON_RUNTIME_TARGET: "cloudflare",
       HYPERDRIVE: bindings.hyperdrive({ id: hyperdriveId }),
     },
     triggers: [

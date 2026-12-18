@@ -198,7 +198,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
     appEnvPlugin(),
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
     grokPwaPlugin(),
-    paypalHousePlugin(),
+    ...(!cloudflareBuild ? [paypalHousePlugin()] : []),
     tailwindcss(),
     tanstackStart(),
     ...(!cloudflareBuild && (command === "build" || isPreview)

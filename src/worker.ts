@@ -27,7 +27,7 @@ function bindDatabase(env: AxonEnv): void {
   if (!processLike?.env) {
     throw new Error("Cloudflare Node.js compatibility must populate process.env.");
   }
-  processLike.env.DATABASE_URL ||= connectionString;
+  processLike.env.DATABASE_URL = connectionString;
 }
 
 async function getApplication(): Promise<TanStackHandler> {

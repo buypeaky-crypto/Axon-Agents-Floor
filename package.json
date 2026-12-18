@@ -29,10 +29,10 @@
     "agents:mcp:policy": "node scripts/agents-mcp-policy.mjs",
     "agents:inspect": "node --experimental-strip-types server/agents/diagnostics.ts",
     "agents:memory": "node --experimental-strip-types server/agents/memory/cli.ts",
-    "build:cloudflare": "node scripts/with-app-env.mjs vite build --mode cloudflare",
-    "cf:dev": "cf dev",
-    "cf:build": "cf build",
-    "cf:deploy": "cf deploy"
+    "build:cloudflare": "node scripts/with-app-env.mjs cf build --mode cloudflare",
+    "cf:dev": "cf dev --mode cloudflare",
+    "cf:build": "npm run build:cloudflare",
+    "cf:deploy": "cf deploy --prebuilt --mode cloudflare"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",

@@ -2,6 +2,38 @@ import { z } from "zod";
 
 const NOTE_ID_PATTERN = /^mem_[a-f0-9]{32}$/;
 
+export const HOUSE_MEMORY_NOTE_LIMIT = 2_200;
+
+const eventBase = {
+  eventId: z.string().trim().min(8).max(200),
+  skillKey: z.string().trim().regex(/^[a-z0-9][a-z0-9._-]{1,63}$/),
+};
+
+export const houseLearningEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("listing_closed"), ...eventBase,
+    title: z.string().trim().min(2).max(120),
+    body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
+  }).strict(),
+  z.object({
+    type: z.literal("marketplace_task_completed"), ...eventBase,
+    title: z.string().trim().min(2).max(120),
+    body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
+  }).strict(),
+  z.object({
+    type: z.literal("correction"), ...eventBase,
+    body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
+    reason: z.string().trim().min(1).max(500),
+  }).strict(),
+  z.object({
+    type: z.literal("error_recovered"), ...eventBase,
+    body: z.string().trim().min(1).max(HOUSE_MEMORY_NOTE_LIMIT),
+    reason: z.string().trim().min(1).max(500),
+  }).strict(),
+]);
+
+export type HouseLearningEvent = z.infer<typeof houseLearningEventSchema>;
+
 const provenanceInputSchema = z.object({
   sourceType: z.enum(["user_prompt", "owner_note", "repository_file", "public_url", "task_output", "other"]),
   sourceRef: z.string().min(1).max(1_000),
