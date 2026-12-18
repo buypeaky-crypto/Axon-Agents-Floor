@@ -30,14 +30,14 @@ export type MemoryProposalInput = z.infer<typeof memoryProposalInputSchema>;
 
 const blockedSecretPatterns = [
   /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/i,
-  /\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/,
-  /\\bsk-[A-Za-z0-9_-]{20,}\\b/,
-  /\\b(?:api[_-]?key|access[_-]?token|password)\\s*[:=]\\s*["']?[A-Za-z0-9/_+=.-]{12,}/i,
+  /\bgh[pousr]_[A-Za-z0-9]{20,}\b/,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/,
+  /\b(?:api[_-]?key|access[_-]?token|password)\s*[:=]\s*["']?[A-Za-z0-9/_+=.-]{12,}/i,
 ];
 
 /** Reject memory text that looks like credentials or private key material. */
 export function assertNoLikelySecrets(values: string[]): void {
-  const combined = values.join("\\n");
+  const combined = values.join("\n");
   if (blockedSecretPatterns.some((pattern) => pattern.test(combined))) {
     throw new Error("Memory content appears to contain a credential or private key; it was not stored.");
   }
