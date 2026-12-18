@@ -41,10 +41,8 @@ function normalizeMatchText(value: string): string {
 }
 
 function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^$()|[\]\\]/g, "\\const ACTION_INTENT_PATTERN = /\b(?:build|create|implement|add|fix|change|update|remove|delete|deploy|write|send|research|compare|analy[sz]e|review|test|configure|integrate|design|run|execute|investigate|audit|refactor|migrate|generate|draft|prepare|produce|plan|estimate|calculate|summarize|translate|classify|extract)\b/i;
-");
+  return value.replace(/[.*+?^$()|[\]\\]/g, (match) => "\\" + match);
 }
-
 /** Match whole words and phrases, including a simple singular/plural form. */
 function keywordMatches(normalizedInput: string, keyword: string): boolean {
   const normalizedKeyword = normalizeMatchText(keyword);
