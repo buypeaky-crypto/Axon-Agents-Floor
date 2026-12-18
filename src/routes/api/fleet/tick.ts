@@ -32,6 +32,8 @@ async function handleTick(request: Request): Promise<Response> {
     }
     const sql = await getSql();
     const result = await runFleetTick(sql, Date.now(), (task, workflow) => executeFleetTask({
+      userId: workflow.userId,
+      taskId: task.id,
       agentId: task.agentId,
       role: task.role,
       instructions: task.instructions,
@@ -40,7 +42,7 @@ async function handleTick(request: Request): Promise<Response> {
       prior: workflow.tasks
         .filter((item) => item.state === "completed" && item.result && item.id !== task.id)
         .map((item) => ({ role: item.role, agentId: item.agentId, result: item.result || "" })),
-    }));
+    }, sql));
     return Response.json({
       ok: true,
       ...result,
