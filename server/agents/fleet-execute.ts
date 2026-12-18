@@ -41,9 +41,7 @@ type Completion = {
 };
 const MODEL_TIMEOUT_MS = 18_000;
 
-function messageText(content: Completion["choices"] extends (infer C)[] | undefined
-  ? C extends { message?: infer M } ? M extends { content?: infer T } ? T : never : never
-  : never): string {
+function messageText(content: string | Array<{ text?: string }> | null | undefined): string {
   return typeof content === "string"
     ? content
     : Array.isArray(content)
