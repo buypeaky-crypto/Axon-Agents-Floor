@@ -25,6 +25,16 @@ export async function createHostedResearchToolSession(input: {
   surface: HostedMcpSurface;
   runId: string;
 }): Promise<HostedResearchToolSession | null> {
+  const ownerAllowlist = new Set((process.env.AXON_OWNER_EMAILS ?? "")
+    .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
+  if (ownerAllowlist.size === 0) return null;
+  const userRows = await input.sql.query<{ email: string; email_verified: boolean }>(
+    'select "email" as email, "emailVerified" as email_verified from "user" where "id"=$1::text limit 1',
+    [input.userId],
+  );
+  const owner = userRows[0];
+  if (!owner?.email_verified || !ownerAllowlist.has(owner.email.trim().toLowerCase())) return null;
+
   const policy = await loadHostedMcpPolicy(input.sql, input.userId, input.surface);
   const tenantId = policy.tenantId;
   const researchHosts =
