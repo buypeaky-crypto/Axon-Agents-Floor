@@ -36,12 +36,42 @@ const DIRECT_INTROSPECTION_PATTERNS = [
 
 const ACTION_INTENT_PATTERN = /\b(?:build|create|implement|add|fix|change|update|remove|delete|deploy|write|send|research|compare|analy[sz]e|review|test|configure|integrate|design|run|execute|investigate|audit|refactor|migrate|generate|draft|prepare|produce|plan|estimate|calculate|summarize|translate|classify|extract)\b/i;
 
+function normalizeMatchText(value: string): string {
+  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^$()|[\]\\]/g, "\\const ACTION_INTENT_PATTERN = /\b(?:build|create|implement|add|fix|change|update|remove|delete|deploy|write|send|research|compare|analy[sz]e|review|test|configure|integrate|design|run|execute|investigate|audit|refactor|migrate|generate|draft|prepare|produce|plan|estimate|calculate|summarize|translate|classify|extract)\b/i;
+");
+}
+
+/** Match whole words and phrases, including a simple singular/plural form. */
+function keywordMatches(normalizedInput: string, keyword: string): boolean {
+  const normalizedKeyword = normalizeMatchText(keyword);
+  const variants = [normalizedKeyword];
+  if (normalizedKeyword.endsWith("s") && !/(?:ss|us|is)$/.test(normalizedKeyword)) {
+    variants.push(normalizedKeyword.slice(0, -1));
+  } else if (!normalizedKeyword.endsWith("s")) {
+    variants.push(normalizedKeyword + "s");
+  }
+  const alternatives = variants
+    .map((variant) => variant.split(" ").map(escapeRegExp).join("\\s+"))
+    .join("|");
+  const pattern = "(?:^|[^\\p{L}\\p{N}_])(?:" + alternatives + ")(?=$|[^\\p{L}\\p{N}_])";
+  return new RegExp(pattern, "iu").test(normalizedInput);
+}
+
+function keywordsFor(input: string, agentId: string): string[] {
+  const normalizedInput = normalizeMatchText(input);
+  return (KEYWORDS[agentId] ?? []).filter((keyword) => keywordMatches(normalizedInput, keyword));
+}
+
+
 export function workSignals(input: string): { action: boolean; specialists: string[] } {
-  const normalized = input.toLowerCase();
   const action = ACTION_INTENT_PATTERN.test(input) || PAY_TASK.test(input);
   const specialists: string[] = [];
   for (const id of WORKER_IDS) {
-    const matches = (KEYWORDS[id] ?? []).filter((keyword) => normalized.includes(keyword));
+    const matches = keywordsFor(input, id);
     if (matches.length > 0) specialists.push(id);
   }
   return { action, specialists };
@@ -57,8 +87,6 @@ export function isDirectCoordinatorRequest(input: string, explicit?: string[]): 
 }
 
 export function routeTask(input: string, explicit?: string[]): RouterDecision {
-  const normalized = input.toLowerCase();
-
   if (isDirectCoordinatorRequest(input, explicit)) {
     return {
       input,
@@ -79,7 +107,7 @@ export function routeTask(input: string, explicit?: string[]): RouterDecision {
 
   for (const id of WORKER_IDS) {
     const agent = agentRegistry[id];
-    const matches = (KEYWORDS[id] ?? []).filter((keyword) => normalized.includes(keyword));
+    const matches = keywordsFor(input, id);
     keywords.push(...matches);
     const isExplicit = explicit?.some((value) => value === id || value === agent.discipline) ?? false;
     weightedScores[id] = matches.length * agent.weight + (isExplicit ? 10 : 0);
