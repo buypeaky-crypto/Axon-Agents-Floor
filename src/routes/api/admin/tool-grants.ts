@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getSql } from "@/lib/db";
+import { CrossSiteRequestError } from "@/lib/auth/isolation.server";
 import { requireVelmBotUser } from "@/lib/server/velmbot.server";
 import {
   getHostedResearchGrant,
@@ -56,6 +57,6 @@ function accessError(error: unknown): Response {
   if (message === "Sign in to continue.") return Response.json({ error: message }, { status: 401 });
   if (message === "This account is not authorized for the owner workspace.") return Response.json({ error: message }, { status: 403 });
   if (message.startsWith("Owner access is not configured.")) return Response.json({ error: message }, { status: 503 });
-  if (message === "Forbidden.") return Response.json({ error: message }, { status: 403 });
+  if (error instanceof CrossSiteRequestError) return Response.json({ error: "Forbidden." }, { status: 403 });
   return Response.json({ error: message.slice(0, 240) }, { status: 400 });
 }
