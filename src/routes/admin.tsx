@@ -37,6 +37,7 @@ type Overview = {
     ownerTenantConfigured: boolean;
     ownerToolCount: number;
     ownerTools: string[];
+    hostedResearchGrant: HostedResearchGrant;
   };
   owner: { email: string };
 };
@@ -55,26 +56,17 @@ function AdminPage() {
     setLoading(true);
     setError("");
     try {
-      const [response, grantResponse] = await Promise.all([
-        fetch("/api/admin/overview", { credentials: "same-origin", cache: "no-store" }),
-        fetch("/api/admin/tool-grants", { credentials: "same-origin", cache: "no-store" }),
-      ]);
+      const response = await fetch("/api/admin/overview", { credentials: "same-origin", cache: "no-store" });
       const payload = await response.json() as Overview & { error?: string };
-      if (response.status === 401 || grantResponse.status === 401) {
+      if (response.status === 401) {
         window.location.href = "/login?redirect=%2Fadmin";
         return;
       }
       if (!response.ok) throw new Error(payload.error || "Admin overview is unavailable.");
       setData(payload);
-      if (grantResponse.ok) {
-        const grantPayload = await grantResponse.json() as { grant: HostedResearchGrant };
-        setResearchHosts(grantPayload.grant?.resources.hosts.join("\n") ?? "");
-        setResearchEnabled(grantPayload.grant?.enabled ?? false);
-        setResearchFeedback("");
-      } else {
-        const grantPayload = await grantResponse.json() as { error?: string };
-        setResearchFeedback(grantPayload.error || "Hosted research settings are unavailable.");
-      }
+      setResearchHosts(payload.system.hostedResearchGrant?.resources.hosts.join("\n") ?? "");
+      setResearchEnabled(payload.system.hostedResearchGrant?.enabled ?? false);
+      setResearchFeedback("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Admin overview is unavailable.");
     } finally {
@@ -92,7 +84,7 @@ function AdminPage() {
         .split(/[\s,]+/)
         .map((host) => host.trim())
         .filter(Boolean);
-      const response = await fetch("/api/admin/tool-grants", {
+      const response = await fetch("/api/admin/overview", {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
