@@ -49,3 +49,7 @@ jobs:
       - name: Cloudflare Worker bundle (migration branch only)
         if: github.ref == 'refs/heads/feat/cloudflare-workers-migration' || github.head_ref == 'feat/cloudflare-workers-migration'
         run: npm run build:cloudflare
+        # The next step verifies output config + Worker entrypoint; no deployment is performed.
+      - name: Verify Cloudflare SSR Worker output (migration branch only)
+        if: github.ref == 'refs/heads/feat/cloudflare-workers-migration' || github.head_ref == 'feat/cloudflare-workers-migration'
+        run: node scripts/verify-cloudflare-build.mjs
