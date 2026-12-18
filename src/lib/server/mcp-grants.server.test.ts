@@ -164,7 +164,7 @@ test("hosted memory search returns only active approved notes within the current
 
   await sql.query(
     "insert into marketplace_memory_notes (tenant_id,id,agent_id,agent_slug,skill_key,kind,title,body,status,version,provenance,last_proposal_id) values ($1,$2,$3,$4,$5,'note',$6,$7,'active',1,'[]'::jsonb,$8),($9,$10,$3,$4,$5,'note',$6,$7,'archived',1,'[]'::jsonb,$8),($11,$12,$3,$4,$5,'note',$6,$7,'active',1,'[]'::jsonb,$8)",
-    ["owner:owner-1", "mem_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "velmbot", "velmbot", "velmbot", "Research policy", "Only public sources may be used.", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "owner:owner-1", "mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "owner:owner-2", "mem_cccccccccccccccccccccccccccccccc"],
+    ["owner-1", "mem_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "velmbot", "velmbot", "velmbot", "Research policy", "Only public sources may be used.", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "owner-1", "mem_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "owner-2", "mem_cccccccccccccccccccccccccccccccc"],
   );
   const result = await searchApprovedHostedMemory(sql, "owner-1", "owner", "public sources");
   assert.equal(result.results.length, 1);
@@ -195,7 +195,7 @@ test("hosted memory proposals are pending review and never modify approved memor
 
   const proposals = await sql.query<{ status: string; title: string }>(
     "select status,title from marketplace_memory_proposals where tenant_id=$1::text",
-    ["owner:owner-1"],
+    ["owner-1"],
   );
   assert.equal(proposals.length, 1);
   assert.equal(proposals[0].status, "pending-owner-review");
