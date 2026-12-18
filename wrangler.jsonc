@@ -9,7 +9,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "REPLACE_WITH_AXON_NEON_HYPERDRIVE_ID"
+      "id": "00000000000000000000000000000000"
     }
   ],
   "triggers": {
