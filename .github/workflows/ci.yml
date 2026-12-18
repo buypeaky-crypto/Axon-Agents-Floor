@@ -53,3 +53,6 @@ jobs:
       - name: Verify Cloudflare SSR Worker output (migration branch only)
         if: github.ref == 'refs/heads/feat/cloudflare-workers-migration' || github.head_ref == 'feat/cloudflare-workers-migration'
         run: node scripts/verify-cloudflare-build.mjs
+      - name: Wrangler package validation (dry run, no upload)
+        if: github.ref == 'refs/heads/feat/cloudflare-workers-migration' || github.head_ref == 'feat/cloudflare-workers-migration'
+        run: npx wrangler deploy --dry-run --config dist/server/wrangler.json
