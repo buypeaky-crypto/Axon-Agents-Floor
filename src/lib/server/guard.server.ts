@@ -9,6 +9,7 @@ const LIMITS = {
   task: 12,
   purchase: 10,
   scout: 8,
+  fleet: 8,
   support: 30,
 } as const;
 
