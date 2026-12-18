@@ -1,0 +1,46 @@
+name: Cloudflare migration lock sync
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudflare-lock-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync-lock:
+    if: github.ref == 'refs/heads/feat/cloudflare-workers-migration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout migration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate lockfile for the pinned Cloudflare toolchain
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Verify clean reproducible install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Commit lockfile on this migration branch only
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "package-lock.json is already synchronized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "build: lock Cloudflare Workers toolchain"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
