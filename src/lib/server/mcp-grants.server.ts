@@ -130,6 +130,8 @@ export async function loadHostedMcpPolicy(
   agents: Record<string, Record<string, { enabled: boolean; resources?: { hosts: string[] } }>>;
 }> {
   const tenantId = hostedMcpTenantId(userId, surface);
+  // No customer-facing hosted tools are enabled by this first rollout.
+  if (surface !== "owner") return { schemaVersion: 1, tenantId, agents: {} };
   const rows = await sql.query<{ agent_id: string; tool_name: string; enabled: boolean; resources: unknown }>(
     "select agent_id,tool_name,enabled,resources from hosted_mcp_tool_grants where user_id=$1::text and surface=$2::text and enabled=true",
     [userId, surface],
