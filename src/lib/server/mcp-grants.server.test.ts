@@ -4,13 +4,13 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "../db.ts";
 import {
-  createHostedMemoryProposal,\
-  getHostedMemoryGrants,\
+  createHostedMemoryProposal,
+  getHostedMemoryGrants,
   getHostedResearchGrant,
   hostedMcpTenantId,
   loadHostedMcpPolicy,
-  normalizeApprovedResearchHosts,\
-  saveHostedMemoryGrants,\
+  normalizeApprovedResearchHosts,
+  saveHostedMemoryGrants,
   searchApprovedHostedMemory,
   recordHostedMcpAudit,
   saveHostedResearchGrant,
