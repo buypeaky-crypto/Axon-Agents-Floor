@@ -11,8 +11,6 @@ import {
   OrdersController,
   type Order,
 } from "@paypal/paypal-server-sdk";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { getRequest } from "@tanstack/react-start/server";
 import { packById } from "@/lib/credit-packs";
 import { getSql } from "@/lib/db";
@@ -20,6 +18,7 @@ import { buyerPaypalTotalCents } from "@/lib/fee";
 import { PAYPAL_JS_CLIENT_ID } from "@/lib/paypal-public";
 import { grantCredits, grantPurchaseFromStripe } from "@/lib/server/market";
 import { ensureStripeTables } from "@/lib/server/stripe.server";
+import { readHousePaypalFile } from "./paypal-house.server";
 
 type CheckoutKind = "credit" | "acquire";
 
@@ -33,16 +32,7 @@ const BUNDLED_PAYPAL_MODE = ""; // grok-paypal-mode
 type HousePaypal = { PAYPAL_CLIENT_ID?: string; PAYPAL_CLIENT_SECRET?: string; PAYPAL_MODE?: string };
 
 function houseFile(): HousePaypal {
-  const paths = [join(process.cwd(), ".grok/paypal.json"), "/workspace/.grok/paypal.json"];
-  for (const p of paths) {
-    try {
-      if (!existsSync(p)) continue;
-      return JSON.parse(readFileSync(p, "utf8")) as HousePaypal;
-    } catch {
-      /* skip */
-    }
-  }
-  return {};
+  return readHousePaypalFile();
 }
 
 function env(name: string): string | undefined {
