@@ -20,7 +20,7 @@ jobs:
   check:
     name: Typecheck and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,3 +39,6 @@ jobs:
 
       - name: Tests
         run: npm run test:ci
+
+      - name: Production bundle (without database migration)
+        run: node scripts/with-app-env.mjs vite build
