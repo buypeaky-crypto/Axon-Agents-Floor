@@ -201,7 +201,7 @@ export default defineConfig(({ command, isPreview }) => {
         replacement: fileURLToPath(new URL("./src/lib/server/paypal-house.cloudflare.server.ts", import.meta.url)),
       },
       {
-        find: /[/\\]server[/\\]agents[/\\]mcp[/\\]registry\.ts$/,
+        find: "../../../server/agents/mcp/registry.ts",
         replacement: fileURLToPath(new URL("./server/agents/mcp/registry.cloudflare.ts", import.meta.url)),
       },
       {
