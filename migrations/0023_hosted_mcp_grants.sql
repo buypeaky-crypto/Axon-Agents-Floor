@@ -6,7 +6,7 @@ create table if not exists hosted_mcp_tool_grants (
   tool_name text not null,
   enabled boolean not null default false,
   resources jsonb not null default '{}'::jsonb,
-  created_by_user_id text not null references "user"("id") on delete restrict,
+  created_by_user_id text not null references "user"("id") on delete cascade,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, surface, agent_id, tool_name)
