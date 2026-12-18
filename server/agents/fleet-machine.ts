@@ -130,19 +130,36 @@ function depsDone(workflow: FleetWorkflow, taskItem: FleetTask): boolean {
 export function releaseStaleLeases(workflow: FleetWorkflow, now: number): FleetWorkflow {
   return {
     ...workflow,
-    tasks: workflow.tasks.map((item) => (
-      item.state === "running" && item.leaseUntil !== null && item.leaseUntil <= now
-        ? { ...item, state: "queued", leaseUntil: null, error: "Lease expired. The task returns to the queue." }
-        : item
-    )),
+    tasks: workflow.tasks.map((item) => {
+      if (item.state !== "running" || item.leaseUntil === null || item.leaseUntil > now) return item;
+      if (item.attempts >= item.maxAttempts) {
+        return {
+          ...item,
+          state: "failed",
+          leaseUntil: null,
+          error: "Lease expired after the maximum attempts. The task was not retried.",
+        };
+      }
+      return { ...item, state: "queued", leaseUntil: null, error: "Lease expired. The task returns to the queue." };
+    }),
   };
 }
 
+export function recoverWorkflow(workflow: FleetWorkflow, now: number): FleetWorkflow {
+  const released = releaseStaleLeases(workflow, now);
+  if (released.state === "blocked" || released.state === "cancelled" || released.state === "completed") return released;
+  if (released.tasks.some((item) => item.state === "failed") && !nextRunnable(released, now)) {
+    return { ...released, state: "failed" };
+  }
+  return released;
+}
+
 export function nextRunnable(workflow: FleetWorkflow, now: number): FleetTask | null {
-  if (workflow.state === "blocked" || workflow.state === "cancelled" || workflow.state === "completed") return null;
-  const ready = releaseStaleLeases(workflow, now).tasks.filter((item) => (
+  if (workflow.state === "blocked" || workflow.state === "cancelled" || workflow.state === "completed" || workflow.state === "failed") return null;
+  const released = releaseStaleLeases(workflow, now);
+  const ready = released.tasks.filter((item) => (
     (item.state === "queued" || item.state === "pending")
-    && depsDone(workflow, item)
+    && depsDone(released, item)
     && (item.leaseUntil === null || item.leaseUntil <= now)
   ));
   return ready.sort((a, b) => a.idempotencyKey.localeCompare(b.idempotencyKey))[0] ?? null;
@@ -190,4 +207,71 @@ export function applyOutcome(workflow: FleetWorkflow, taskId: string, outcome: T
 
 export function backoffReady(taskItem: FleetTask, now: number): boolean {
   return taskItem.leaseUntil === null || taskItem.leaseUntil <= now;
+}
+
+export type RecordedRun = {
+  agentId: string;
+  status: "completed" | "failed";
+  contribution?: string;
+  error?: string;
+};
+
+/** Lease every unfinished task for this invocation. Completed work is not leased again. */
+export function leaseOutstanding(workflow: FleetWorkflow, now: number): FleetWorkflow {
+  const recovered = recoverWorkflow(workflow, now);
+  if (recovered.state === "completed" || recovered.state === "cancelled" || recovered.state === "blocked" || recovered.state === "failed") {
+    return recovered;
+  }
+  const tasks = recovered.tasks.map((item) => {
+    if (item.state !== "queued" && item.state !== "pending") return item;
+    if (item.leaseUntil !== null && item.leaseUntil > now) return item;
+    if (item.attempts >= item.maxAttempts) {
+      return { ...item, state: "failed" as const, leaseUntil: null, error: "Maximum attempts reached. The task was not leased again." };
+    }
+    return { ...item, state: "running" as const, attempts: item.attempts + 1, leaseUntil: now + LEASE_MS, error: null };
+  });
+  const leased = { ...recovered, state: "running" as const, tasks };
+  if (
+    tasks.some((item) => item.state === "failed")
+    && !tasks.some((item) => item.state === "running" || item.state === "queued" || item.state === "pending")
+  ) {
+    return { ...leased, state: "failed" };
+  }
+  return leased;
+}
+
+/** Write the orchestrator result onto the matching fleet tasks. Does not create a second task. */
+export function applyOrchestratorResult(
+  workflow: FleetWorkflow,
+  input: { leadership: RecordedRun[]; specialists: RecordedRun[] },
+  now: number,
+): FleetWorkflow {
+  const velmbot = input.leadership.filter((run) => run.agentId === "velmbot");
+  const pm = input.leadership.find((run) => run.agentId === "project-manager");
+  let next = workflow;
+  for (const task of workflow.tasks) {
+    const run = task.role === "chief"
+      ? velmbot[0]
+      : task.role === "pm"
+        ? pm
+        : task.role === "report"
+          ? (velmbot.length > 1 ? velmbot[velmbot.length - 1] : undefined)
+          : input.specialists.find((item) => item.agentId === task.agentId);
+    if (!run) {
+      next = applyOutcome(next, task.id, {
+        ok: false,
+        error: "No orchestrator result was recorded for this task.",
+        retryable: true,
+      }, now);
+      continue;
+    }
+    const text = (run.contribution || "").trim();
+    if (run.status === "completed" && text) {
+      next = applyOutcome(next, task.id, { ok: true, result: text }, now);
+    } else {
+      const error = run.error || "The orchestrator recorded a failed result.";
+      next = applyOutcome(next, task.id, { ok: false, error, retryable: !quotaExhausted(error) }, now);
+    }
+  }
+  return next;
 }

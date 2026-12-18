@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isMigrationFile, migrationName, pendingMigrations } from "./migration-plan.mjs";
+import { isMigrationFile, migrationName, pendingMigrations, shouldApplyDeployMigrations } from "./migration-plan.mjs";
 import { projectRoot } from "./with-app-env.mjs";
 
 const AUTH_MIGRATION = "0001_auth.sql";
@@ -25,6 +25,13 @@ function authSchemaCopy(root) {
   if (!existsSync(copy) || !existsSync(source)) return null;
   return { copy: readFileSync(copy, "utf8"), source: readFileSync(source, "utf8") };
 }
+
+test("preview deploys do not apply migrations to the shared database", () => {
+  assert.equal(shouldApplyDeployMigrations({ DATABASE_URL: "postgres://db", VERCEL_ENV: "preview" }), false);
+  assert.equal(shouldApplyDeployMigrations({ DATABASE_URL: "postgres://db", VERCEL_ENV: "production" }), true);
+  assert.equal(shouldApplyDeployMigrations({ DATABASE_URL: "postgres://db" }), true);
+  assert.equal(shouldApplyDeployMigrations({ VERCEL_ENV: "production" }), false);
+});
 
 test("_migrations keys on basename, not path", () => {
   assert.equal(migrationName("/migrations/0002_todos.sql"), "0002_todos.sql");

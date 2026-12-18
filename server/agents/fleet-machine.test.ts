@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SPECIALIST_COUNT, agentRegistry } from "./registry.ts";
-import { applyOutcome, claim, createFleet, nextRunnable, releaseStaleLeases } from "./fleet-machine.ts";
+import { applyOrchestratorResult, applyOutcome, claim, createFleet, leaseOutstanding, nextRunnable, releaseStaleLeases } from "./fleet-machine.ts";
 
 test("the registry has at least twenty distinct specialists", () => {
   assert.ok(SPECIALIST_COUNT >= 20);
@@ -95,4 +95,73 @@ test("an expired lease returns a running task to the queue", () => {
   fleet = releaseStaleLeases(fleet, 120_000);
   assert.equal(fleet.tasks[0].state, "queued");
   assert.equal(nextRunnable(fleet, 120_000)?.id, only.id);
+});
+
+test("an expired lease stops after the maximum attempts", () => {
+  let fleet = createFleet({
+    id: "wf-5",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "status",
+    now: 0,
+  });
+  const id = nextRunnable(fleet, 0)!.id;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const runnable = nextRunnable(fleet, attempt * 120_000);
+    assert.equal(runnable?.id, id);
+    fleet = claim(fleet, id, attempt * 120_000);
+    fleet = releaseStaleLeases(fleet, attempt * 120_000 + 120_000);
+  }
+  assert.equal(fleet.tasks[0].state, "failed");
+  assert.match(fleet.tasks[0].error || "", /maximum attempts/i);
+  assert.equal(nextRunnable(fleet, 1_000_000), null);
+});
+
+test("orchestrator results are written onto the chief, PM, specialist, and report", () => {
+  const fleet = createFleet({
+    id: "wf-6",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "Research the pricing page and write the brief",
+    now: 0,
+  });
+  const recorded = applyOrchestratorResult(fleet, {
+    leadership: [
+      { agentId: "velmbot", status: "completed", contribution: "framed" },
+      { agentId: "project-manager", status: "completed", contribution: "planned" },
+      { agentId: "velmbot", status: "completed", contribution: "reported" },
+    ],
+    specialists: fleet.tasks.filter((task) => task.role === "specialist").map((task) => ({
+      agentId: task.agentId,
+      status: "completed" as const,
+      contribution: "evidence:" + task.agentId,
+    })),
+  }, 1_000);
+  assert.equal(recorded.state, "completed");
+  assert.equal(recorded.tasks.find((item) => item.role === "chief")?.result, "framed");
+  assert.equal(recorded.tasks.find((item) => item.role === "pm")?.result, "planned");
+  assert.equal(recorded.tasks.find((item) => item.agentId === "research-gyre")?.result, "evidence:research-gyre");
+  assert.equal(recorded.tasks.find((item) => item.role === "report")?.result, "reported");
+  assert.equal(recorded.tasks.length, fleet.tasks.length);
+});
+
+test("a queued task still inside its backoff is not leased again", () => {
+  const fleet = createFleet({
+    id: "wf-7",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "status",
+    now: 0,
+  });
+  const waiting = {
+    ...fleet,
+    state: "running" as const,
+    tasks: fleet.tasks.map((task, index) => index === 0
+      ? { ...task, state: "queued" as const, attempts: 1, leaseUntil: 60_000, error: "retry later" }
+      : task),
+  };
+  const leased = leaseOutstanding(waiting, 1_000);
+  assert.equal(leased.tasks[0]?.state, "queued");
+  assert.equal(leased.tasks[0]?.attempts, 1);
+  assert.equal(leased.tasks[0]?.leaseUntil, 60_000);
 });
