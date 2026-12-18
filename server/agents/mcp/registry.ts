@@ -94,7 +94,7 @@ type RuntimeOptions = {
   githubReadFile?: (tenantId: string, repository: string, path: string, ref?: string) => Promise<unknown>;
   firecrawlEnabled?: () => boolean;
   firecrawlScrape?: (url: string, allowedHosts: string[]) => Promise<unknown>;
-  audit?: (record: AuditRecord) => void;
+  audit?: (record: AuditRecord) => void | Promise<void>;
 };
 
 const MAX_FILE_BYTES = 256_000;
@@ -574,14 +574,14 @@ export class TenantMcpToolRuntime {
     const inputDigest = inputHash(rawInput);
     const startedAt = Date.now();
     const started = new Date().toISOString();
-    const writeAudit = (record: {
+    const writeAudit = async (record: {
       event: "started" | "finished";
       status?: "success" | "denied" | "error";
       durationMs?: number;
       outputHash?: string;
       reasonCode?: string;
       at?: string;
-    }) => {
+    }): Promise<void> => {
       const full: AuditRecord = {
         at: record.at ?? new Date().toISOString(),
         tenantKey: tenantStorageKey(context.tenantId),
@@ -591,32 +591,32 @@ export class TenantMcpToolRuntime {
         inputHash: inputDigest,
         ...record,
       };
-      if (this.options.audit) this.options.audit(full);
+      if (this.options.audit) await this.options.audit(full);
       else defaultAuditWriter(this.options.stateRoot, context.tenantId, full);
     };
 
     if (!definition) {
-      writeAudit({ event: "finished", status: "denied", durationMs: 0, reasonCode: "unknown_tool" });
+      await writeAudit({ event: "finished", status: "denied", durationMs: 0, reasonCode: "unknown_tool" });
       throw new Error("Tool is not registered.");
     }
 
     const grant = this.policy.agents[context.agentId]?.[toolName];
     if (!grant?.enabled) {
-      writeAudit({ event: "finished", status: "denied", durationMs: 0, reasonCode: "tool_not_granted" });
+      await writeAudit({ event: "finished", status: "denied", durationMs: 0, reasonCode: "tool_not_granted" });
       throw new Error("This tool is not granted to this agent in the current tenant.");
     }
 
     const result = definition.inputSchema.safeParse(rawInput);
     if (!result.success) {
-      writeAudit({ event: "finished", status: "denied", durationMs: 0, reasonCode: "invalid_arguments" });
+      await writeAudit({ event: "finished", status: "denied", durationMs: 0, reasonCode: "invalid_arguments" });
       const issues = result.error.issues.map((issue) => issue.path.join(".") + " " + issue.message).join("; ");
       throw new Error("Invalid arguments for " + toolName + ": " + issues);
     }
 
-    writeAudit({ event: "started", at: started, durationMs: 0 });
+    await writeAudit({ event: "started", at: started, durationMs: 0 });
     try {
       const output = await definition.handler(result.data as Record<string, unknown>, context, grant);
-      writeAudit({
+      await writeAudit({
         event: "finished",
         status: "success",
         durationMs: Date.now() - startedAt,
