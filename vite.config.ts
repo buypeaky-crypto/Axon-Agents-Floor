@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -188,7 +189,23 @@ export default defineConfig(({ command, isPreview }) => {
     port: 8081,
     strictPort: true,
   },
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    alias: cloudflareTarget ? [
+      {
+        find: /[/\\]server[/\\]agents[/\\]mcp[/\\]registry\\.ts$/,
+        replacement: fileURLToPath(new URL("./server/agents/mcp/registry.cloudflare.ts", import.meta.url)),
+      },
+      {
+        find: /[/\\]server[/\\]agents[/\\]https-research\\.ts$/,
+        replacement: fileURLToPath(new URL("./server/agents/https-research.cloudflare.ts", import.meta.url)),
+      },
+      {
+        find: "@electric-sql/pglite",
+        replacement: fileURLToPath(new URL("./server/agents/pglite-unavailable.cloudflare.ts", import.meta.url)),
+      },
+    ] : [],
+  },
   plugins: [
     ...(cloudflareTarget ? [cloudflare({ viteEnvironment: { name: "ssr" } })] : []),
     pgliteBootstrapPlugin(),
