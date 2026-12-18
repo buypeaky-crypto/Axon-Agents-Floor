@@ -7,7 +7,7 @@ import { listMarketplaceMemoryProposals } from "@/lib/server/market-memory.serve
 import { diagnoseInference } from "../../../server/agents/runtime-env.ts";
 import { agentRegistry } from "../../../server/agents/registry.ts";
 import { createLocalMcpToolRuntime } from "../../../server/agents/mcp/registry.ts";
-import { getHostedResearchGrant, saveHostedResearchGrant } from "@/lib/server/mcp-grants.server";
+import { getHostedResearchGrant, getHostedMemoryGrants, listHostedAgentOptions, saveHostedResearchGrant, saveHostedMemoryGrants } from "@/lib/server/mcp-grants.server";
 import { classifyFleetMessage, conversationalReply } from "../../../server/agents/fleet-control.ts";
 import {
   FleetCapacityError,
@@ -388,7 +388,10 @@ export async function getAdminOverview(request: Request): Promise<Response> {
       } catch { ownerToolNames = []; }
     }
 
-    const hostedResearchGrant = await getHostedResearchGrant(sql, user.id);
+    const [hostedResearchGrant, hostedMemoryGrants] = await Promise.all([
+      getHostedResearchGrant(sql, user.id),
+      getHostedMemoryGrants(sql, user.id),
+    ]);
     const inference = getVelmBotInferenceStatus();
     return Response.json({
       summary: counts[0] || { users: 0, conversations: 0, messages: 0, runs_24h: 0 },
@@ -422,6 +425,8 @@ export async function getAdminOverview(request: Request): Promise<Response> {
         ownerToolCount: new Set(ownerToolNames).size,
         ownerTools: [...new Set(ownerToolNames)].sort(),
         hostedResearchGrant,
+        hostedMemoryGrants,
+        hostedAgentOptions: listHostedAgentOptions(),
       },
       owner: { id: user.id, email: user.email },
     }, { headers: { "Cache-Control": "no-store" } });
@@ -435,7 +440,7 @@ export async function updateAdminResearchGrant(request: Request): Promise<Respon
   try {
     const user = await requireVelmBotUser(request, "owner");
     const raw = await request.text();
-    if (raw.length > 4_000) return Response.json({ error: "Request is too large." }, { status: 413 });
+    if (raw.length > 8_000) return Response.json({ error: "Request is too large." }, { status: 413 });
     let body: unknown;
     try { body = JSON.parse(raw) as unknown; }
     catch { return Response.json({ error: "Invalid JSON." }, { status: 400 }); }
@@ -443,10 +448,20 @@ export async function updateAdminResearchGrant(request: Request): Promise<Respon
       return Response.json({ error: "Invalid grant payload." }, { status: 400 });
     }
     const input = body as Record<string, unknown>;
-    if (typeof input.enabled !== "boolean" || !Array.isArray(input.hosts)) {
-      return Response.json({ error: "A boolean enabled flag and hostname array are required." }, { status: 400 });
+    const sql = await getSql();
+    if (input.kind === "memory") {
+      if (!Array.isArray(input.grants)) {
+        return Response.json({ error: "A memory grant list is required." }, { status: 400 });
+      }
+      const memoryGrants = await saveHostedMemoryGrants(sql, user.id, input.grants);
+      return Response.json({ memoryGrants }, {
+        headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+      });
     }
-    const grant = await saveHostedResearchGrant(await getSql(), user.id, input.hosts, input.enabled);
+    if (input.kind !== "research" || typeof input.enabled !== "boolean" || !Array.isArray(input.hosts)) {
+      return Response.json({ error: "Provide a supported grant kind and its explicit permission values." }, { status: 400 });
+    }
+    const grant = await saveHostedResearchGrant(sql, user.id, input.hosts, input.enabled);
     return Response.json({ grant }, {
       headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
     });
