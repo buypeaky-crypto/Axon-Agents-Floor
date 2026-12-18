@@ -215,10 +215,17 @@ export function formatFleetReply(input: {
     : input.workflows.map((workflow) => {
       const displays = workflow.tasks.map((task) => taskDisplayState(task, input.now, workflow));
       const count = (name: TaskDisplay) => displays.filter((item) => item === name).length;
+      const assigned = workflow.tasks.filter((task) => task.role === "specialist").map((task) => task.agentId);
+      const hasPm = workflow.tasks.some((task) => task.role === "pm");
       const tasks = workflow.tasks.map((task) => describeTask(task, input.now, workflow)).join("\n");
       return [
         `Objective: ${workflow.objective.slice(0, 180)}`,
         `Workflow ${workflow.id} is ${workflowDisplayState(workflow, input.now)}.`,
+        hasPm
+          ? (assigned.length > 0
+            ? `Assigned specialists: ${assigned.join(", ")}.`
+            : "Assigned specialists: none. No default team was created.")
+          : "Direct VelmBot task. No project manager or specialist was assigned.",
         `Completed ${count("completed")}. Queued ${count("queued")}. Running ${count("running")}. Retrying ${count("retrying")}. Paused ${count("paused")}. Blocked ${count("blocked")}. Failed ${count("failed")}.`,
         reportLines(workflow, input.now),
         tasks,

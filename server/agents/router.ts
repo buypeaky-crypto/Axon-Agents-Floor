@@ -97,7 +97,6 @@ export function routeTask(input: string, explicit?: string[]): RouterDecision {
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([id]) => id);
 
-  if (selectedAgents.length === 0) selectedAgents = ["research-gyre", "code-meridian", "qa-nadir"];
   selectedAgents = selectedAgents.slice(0, MAX_SPECIALISTS_PER_TASK);
 
   if (isPayTask && !selectedAgents.includes("security-assay")) {
@@ -105,6 +104,11 @@ export function routeTask(input: string, explicit?: string[]): RouterDecision {
   }
 
   const uniqueKeywords = [...new Set(keywords)];
+  const assignment = selectedAgents.length === 0
+    ? " (no specialist matched; no default team was assigned)"
+    : uniqueKeywords.length
+      ? ` (matched: ${uniqueKeywords.join(", ")})`
+      : " (explicit assignment)";
   return {
     input, keywords: uniqueKeywords, isPayTask,
     coordinatorId: "velmbot", projectManagerId: "project-manager",
@@ -113,7 +117,7 @@ export function routeTask(input: string, explicit?: string[]): RouterDecision {
     reason:
       `VelmBot coordinates; Project Manager scopes; specialists ranked by keyword relevance × registry weight` +
       (isPayTask ? "; Security Assay mandatory for payment/billing work" : "") +
-      (uniqueKeywords.length ? ` (matched: ${uniqueKeywords.join(", ")})` : " (general-task fallback)"),
+      assignment,
     forcedInjection,
     routeMode: "team",
   };
