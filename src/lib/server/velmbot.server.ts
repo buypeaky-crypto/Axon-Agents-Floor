@@ -8,7 +8,7 @@ import { diagnoseInference } from "../../../server/agents/runtime-env.ts";
 import { runWeightedOrchestrator } from "../../../server/agents/orchestrator.ts";
 import { agentRegistry } from "../../../server/agents/registry.ts";
 import { createLocalMcpToolRuntime } from "../../../server/agents/mcp/registry.ts";
-import { fleetFromObjective, saveFleet } from "@/lib/server/fleet.server";
+import { fleetFromObjective, leaseAndStoreFleet, recordFleetResult } from "@/lib/server/fleet.server";
 
 export type VelmBotSurface = "owner" | "customer";
 export type VelmBotUser = { id: string; email: string; name: string };
@@ -234,8 +234,12 @@ export async function sendVelmBotMessage(request: Request): Promise<Response> {
       .slice(-2_000);
 
     const quota = await consumeDailyQuota(sql, user.id, surface);
-    const fleet = fleetFromObjective({ userId: user.id, surface, objective: message });
-    const fleetWorkflowId = await saveFleet(fleet);
+    const now = Date.now();
+    const fleet = await leaseAndStoreFleet(sql, fleetFromObjective({
+      userId: user.id,
+      surface,
+      objective: message,
+    }), now);
     await sql.query(
       "insert into velmbot_messages (id,conversation_id,user_id,role,content) values ($1::text,$2::text,$3::text,'user',$4::text)",
       [randomUUID(), conversationId, user.id, message],
@@ -254,15 +258,30 @@ export async function sendVelmBotMessage(request: Request): Promise<Response> {
     const run = await runWeightedOrchestrator(prompt, undefined, undefined, false, {
       tenantId: ownerTenantId || null,
       collectPublicResearch: false,
+      routeInput: message,
     });
     const reply = (run.synthesis || "").trim();
     if (!reply) throw new Error("VelmBot returned an empty synthesis.");
+    const recorded = await recordFleetResult(sql, fleet, {
+      leadership: run.leadershipSteps.filter((step) => step?.agentId).map((step) => ({
+        agentId: step.agentId,
+        status: step.status,
+        contribution: step.contribution,
+        error: step.error,
+      })),
+      specialists: run.specialistRuns.filter((step) => step?.agentId).map((step) => ({
+        agentId: step.agentId,
+        status: step.status,
+        contribution: step.contribution,
+        error: step.error,
+      })),
+    }, Date.now());
 
     await sql.query(
       "insert into velmbot_messages (id,conversation_id,user_id,role,content,metadata) values ($1::text,$2::text,$3::text,'assistant',$4::text,$5::jsonb)",
       [randomUUID(), conversationId, user.id, reply.slice(0, 10_000), JSON.stringify({
         runId: run.id,
-        fleetWorkflowId,
+        fleetWorkflowId: recorded.id,
         routeMode: run.routerDecision.routeMode || "team",
         selectedAgents: run.routerDecision.selectedAgents,
         modelCalls: run.runtime?.modelCallsThisInvocation ?? 0,

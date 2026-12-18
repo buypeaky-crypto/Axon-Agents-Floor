@@ -2,9 +2,9 @@
 /**
  * Deploy-time database migrator (node-postgres, `pg`).
  *
- * Runs during `npm run build` — on every Vercel deploy — applying pending files
- * in ../migrations to DATABASE_URL. Each file is applied in one transaction and
- * recorded in a `_migrations` table, so it runs once and is safe to re-run.
+ * Runs during `npm run build` on Vercel Production. Preview is skipped because
+ * that environment uses the same DATABASE_URL as production.
+ * Each file is applied in one transaction and recorded in `_migrations`.
  *
  * The read is non-recursive, so the opt-in auth schema under migrations/auth/
  * is not applied to an app that never asked for sign-in.
@@ -16,13 +16,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
-import { pendingMigrations } from "./migration-plan.mjs";
+import { pendingMigrations, shouldApplyDeployMigrations } from "./migration-plan.mjs";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  console.log(
-    "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",
-  );
+if (!shouldApplyDeployMigrations(process.env)) {
+  const why = process.env.VERCEL_ENV === "preview"
+    ? "preview builds do not migrate the shared database"
+    : "DATABASE_URL not set — skipping (the PGLite fallback migrates itself)";
+  console.log(`[migrate] ${why}.`);
   process.exit(0);
 }
 
@@ -42,7 +42,7 @@ async function main() {
     return;
   }
 
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
+  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   const client = await pool.connect();
   try {
     await client.query(

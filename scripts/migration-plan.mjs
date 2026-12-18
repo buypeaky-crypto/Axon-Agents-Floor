@@ -44,3 +44,15 @@ export function pendingMigrations(paths, applied) {
     .sort((a, b) => a.name.localeCompare(b.name))
     .filter(({ name }) => !done.has(name));
 }
+
+/**
+ * Preview builds share the production DATABASE_URL, so they must not apply
+ * schema changes. Production and a local database still migrate.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {boolean}
+ */
+export function shouldApplyDeployMigrations(env) {
+  const url = env.DATABASE_URL;
+  if (typeof url !== "string" || !url.trim()) return false;
+  return env.VERCEL_ENV !== "preview";
+}

@@ -417,6 +417,8 @@ export type OrchestratorRunOptions = {
   tenantId?: string | null;
   /** Disable automatic browsing when the caller owns the research policy. */
   collectPublicResearch?: boolean;
+  /** Route from the user message when the model prompt contains extra instructions. */
+  routeInput?: string;
 };
 
 export async function runWeightedOrchestrator(
@@ -449,7 +451,7 @@ export async function runWeightedOrchestrator(
       schemaVersion: 1,
       id: `team_${Date.now()}_${randomUUID().slice(0, 8)}`,
       input: task,
-      routerDecision: routeTask(task, explicit),
+      routerDecision: routeTask((options.routeInput || task).trim(), explicit),
       leadershipSteps: {},
       specialistRuns: {},
       researchContext: "",
