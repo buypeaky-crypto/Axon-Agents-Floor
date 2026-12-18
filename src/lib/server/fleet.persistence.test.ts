@@ -11,6 +11,7 @@ async function setup() {
   await db.waitReady;
   await db.exec(readFileSync(new URL("../../../migrations/0019_fleet.sql", import.meta.url), "utf8"));
   await db.exec(readFileSync(new URL("../../../migrations/0020_fleet_lease.sql", import.meta.url), "utf8"));
+  await db.exec(readFileSync(new URL("../../../migrations/0022_fleet_attempt_time.sql", import.meta.url), "utf8"));
   const sql = (async <T = Record<string, unknown>>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]> => {
     let statement = strings[0] ?? "";
     for (let i = 0; i < values.length; i += 1) statement += "$" + (i + 1) + (strings[i + 1] ?? "");

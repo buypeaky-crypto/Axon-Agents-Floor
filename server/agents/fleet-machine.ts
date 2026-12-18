@@ -17,6 +17,7 @@ export type FleetTask = {
   attempts: number;
   maxAttempts: number;
   leaseUntil: number | null;
+  lastAttemptAt?: number | null;
   result: string | null;
   error: string | null;
   idempotencyKey: string;

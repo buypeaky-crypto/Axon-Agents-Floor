@@ -36,6 +36,17 @@ const DIRECT_INTROSPECTION_PATTERNS = [
 
 const ACTION_INTENT_PATTERN = /\b(?:build|create|implement|add|fix|change|update|remove|delete|deploy|write|send|research|compare|analy[sz]e|review|test|configure|integrate|design|run|execute|investigate|audit|refactor|migrate|generate|draft|prepare|produce|plan|estimate|calculate|summarize|translate|classify|extract)\b/i;
 
+export function workSignals(input: string): { action: boolean; specialists: string[] } {
+  const normalized = input.toLowerCase();
+  const action = ACTION_INTENT_PATTERN.test(input) || PAY_TASK.test(input);
+  const specialists: string[] = [];
+  for (const id of WORKER_IDS) {
+    const matches = (KEYWORDS[id] ?? []).filter((keyword) => normalized.includes(keyword));
+    if (matches.length > 0) specialists.push(id);
+  }
+  return { action, specialists };
+}
+
 /**
  * Narrow control-plane fast path. Explicit specialist overrides and actionable
  * work requests always retain the normal team workflow.

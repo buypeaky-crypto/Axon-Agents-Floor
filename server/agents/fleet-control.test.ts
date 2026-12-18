@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { createFleet } from "./fleet-machine.ts";
 import {
   classifyFleetMessage,
+  conversationalReply,
   describeTask,
   formatFleetReply,
   isFleetWorkerAuthorized,
+  reportReadiness,
+  selectRunnableTask,
   taskDisplayState,
 } from "./fleet-control.ts";
-import { nextScheduleWindow } from "./fleet-schedule.ts";
 
 test("fleet worker authorization fails closed without a bearer secret", () => {
   const open = new Request("https://axon.example/api/fleet/tick");
@@ -28,50 +30,83 @@ test("fleet worker authorization fails closed without a bearer secret", () => {
   assert.equal(isFleetWorkerAuthorized(bearer, "other-secret"), false);
 });
 
-test("status questions are not treated as new objectives", () => {
-  assert.equal(classifyFleetMessage("What is the team working on?"), "status");
-  assert.equal(classifyFleetMessage("workforce status"), "status");
-  assert.equal(classifyFleetMessage("pause the workforce"), "pause");
-  assert.equal(classifyFleetMessage("resume the team"), "resume");
-  assert.equal(classifyFleetMessage("cancel the workforce"), "cancel");
-  assert.equal(classifyFleetMessage("Research the pricing page and write the brief"), "work");
+test("ordinary conversation does not become a workforce objective", () => {
+  assert.equal(classifyFleetMessage("hi").intent, "chat");
+  assert.equal(classifyFleetMessage("hello").intent, "chat");
+  assert.equal(classifyFleetMessage("good morning").intent, "chat");
+  assert.equal(classifyFleetMessage("what can you do?").intent, "chat");
+  assert.equal(classifyFleetMessage("what is VelmBot?").intent, "chat");
+  assert.equal(classifyFleetMessage("What is the team working on?").intent, "status");
+  assert.equal(classifyFleetMessage("workforce status").intent, "status");
+  assert.equal(classifyFleetMessage("the pricing page").intent, "clarify");
+  assert.match(conversationalReply("hi", "chat"), /conversation, not a workforce run/);
+  assert.equal(classifyFleetMessage("Research the pricing page and write the brief").intent, "work");
+  assert.equal(classifyFleetMessage("start the workforce: research the pricing page").intent, "work");
+  assert.equal(classifyFleetMessage("start the workforce: research the pricing page").objective, "research the pricing page");
+  assert.equal(classifyFleetMessage("start the workforce").intent, "clarify");
 });
 
-test("an expired lease is not reported as executing", () => {
+test("a timeout is a retry, not a completed or merely queued task", () => {
   const fleet = createFleet({
     id: "wf-display",
     userId: "owner-1",
     surface: "owner",
-    objective: "status",
+    objective: "Research the pricing page, test the brief, and write the result",
     now: 0,
   });
-  const task = { ...fleet.tasks[0], state: "running" as const, leaseUntil: 1_000, attempts: 1 };
-  assert.equal(taskDisplayState(task, 1_500), "queued");
-  assert.equal(taskDisplayState({ ...task, leaseUntil: 2_000 }, 1_500), "executing");
-  assert.match(describeTask(task, 1_500), /queued/);
-  assert.doesNotMatch(describeTask(task, 1_500), /executing/);
+  const task = {
+    ...fleet.tasks.find((item) => item.agentId === "qa-nadir")!,
+    state: "queued" as const,
+    attempts: 1,
+    leaseUntil: 500,
+    lastAttemptAt: 100,
+    error: "The operation was aborted due to timeout",
+    result: null,
+  };
+  assert.equal(taskDisplayState(task, 1_500, fleet), "retrying");
+  assert.match(describeTask(task, 1_500, fleet), /retrying/);
+  assert.match(describeTask(task, 1_500, fleet), /timeout/);
+  assert.doesNotMatch(describeTask(task, 1_500, fleet), /completed/);
+  assert.equal(taskDisplayState({ ...task, state: "running", leaseUntil: 2_000 }, 1_500, fleet), "running");
+  assert.equal(taskDisplayState({ ...task, state: "completed", result: "", error: null }, 1_500, fleet), "failed");
 });
 
-test("the schedule disclosure does not claim an always-on process", () => {
+test("a final report waits until required work, including QA, is terminal", () => {
   const fleet = createFleet({
-    id: "wf-copy",
+    id: "wf-report",
     userId: "owner-1",
     surface: "owner",
-    objective: "Research the pricing page and write the brief",
+    objective: "Research the pricing page, test the brief, and write the result",
     now: 0,
   });
-  const reply = formatFleetReply({
-    intent: "accepted",
-    workflows: [fleet],
-    now: 1_000,
-    lastRun: null,
-    created: true,
+  const tasks = fleet.tasks.map((task) => {
+    if (task.agentId === "qa-nadir") {
+      return { ...task, state: "queued" as const, attempts: 1, error: "The operation was aborted due to timeout", leaseUntil: 500 };
+    }
+    if (task.role === "report") return task;
+    return { ...task, state: "completed" as const, result: "done" };
   });
-  assert.match(reply, /not an always-on process/);
-  assert.match(reply, /15 minutes/);
-  assert.match(reply, /none recorded yet/);
-  const window = nextScheduleWindow(1_000);
-  assert.ok(window.latest - window.earliest === 15 * 60 * 1000);
+  const open = { ...fleet, tasks };
+  assert.equal(reportReadiness(open), "not-ready");
+  assert.notEqual(selectRunnableTask(open, 2_000)?.role, "report");
+  const reply = formatFleetReply({
+    intent: "status",
+    workflows: [open],
+    now: 2_000,
+    lastAttempt: null,
+    lastSuccess: null,
+  });
+  assert.match(reply, /provisional view only/);
+  assert.match(reply, /No QA approval is claimed/);
+  assert.match(reply, /The worker has not executed/);
+  const done = {
+    ...fleet,
+    tasks: fleet.tasks.map((task) => task.role === "report"
+      ? task
+      : { ...task, state: "completed" as const, result: "done:" + task.agentId }),
+  };
+  assert.equal(reportReadiness(done), "final");
+  assert.equal(selectRunnableTask(done, 2_000)?.role, "report");
 });
 
 test("the scout schedule stays beside the fleet schedule", () => {
