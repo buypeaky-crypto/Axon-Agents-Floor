@@ -1,5 +1,5 @@
 import { getRequest } from "@tanstack/react-start/server";
-import { gateIdentityEnabled } from "./gate-identity.server";
+import { gateIdentityEnabled, shouldWarnAuthUnavailable } from "./gate-identity.server";
 import { auth, authConfigured } from "./server";
 
 /**
@@ -18,10 +18,10 @@ const databaseConfigured = Boolean(process.env.DATABASE_URL?.trim());
 /** Re-export so callers can branch on it without importing `server.ts`. */
 export { authConfigured };
 
-if (databaseConfigured && !authConfigured) {
+if (shouldWarnAuthUnavailable(databaseConfigured, authConfigured, gateIdentityEnabled())) {
   console.error(
-    "[auth] DATABASE_URL is set but auth is disabled (VITE_AUTH_ENABLED=false) " +
-      "— requireUserId() will reject every request (fail closed) rather than " +
+    "[auth] DATABASE_URL is set but no authentication provider is enabled " +
+      "(Better Auth and Gate identity are both disabled) — requireUserId() will " +
       "share one dev user on a real database.",
   );
 }
