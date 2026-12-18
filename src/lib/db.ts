@@ -106,6 +106,9 @@ function createNeonSql(): Promise<Sql> {
 }
 
 async function createPgliteSql(): Promise<Sql> {
+  if (import.meta.env?.MODE === "cloudflare") {
+    throw new Error("PGLite is a local development fallback; Cloudflare Workers require the dedicated Hyperdrive binding.");
+  }
   // Embedded Postgres, imported on demand so it never loads on the Neon path.
   // One in-memory instance per process, shared across HMR module instances, so
   // data survives source edits (it resets on dev-server restart).
