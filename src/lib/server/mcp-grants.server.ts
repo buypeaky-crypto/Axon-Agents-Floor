@@ -48,7 +48,7 @@ export function hostedMcpTenantId(userId: string, surface: HostedMcpSurface): st
 function isIpLiteral(host: string): boolean {
   // Approved hosts are DNS names only. Reject IPv6 literals and dotted IPv4
   // literals without importing node:net, which is not available in Workers.
-  return host.startsWith("[") || host.includes(":") || /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(host);
+  return host.startsWith("[") || host.includes(":") || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
 }
 
 export function normalizeApprovedResearchHosts(input: unknown): string[] {
