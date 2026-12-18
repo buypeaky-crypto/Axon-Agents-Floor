@@ -27,3 +27,8 @@ dist/
 
 # Local agent queue, schedules, checkpoints and outputs
 .axon/
+
+# Cloudflare Workers local development
+.wrangler/
+.dev.vars*
+worker-configuration.d.ts
