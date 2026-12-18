@@ -4,8 +4,8 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 
 
 const MAX_BYTES = 350_000;
-const REQUEST_TIMEOUT_MS = 8_000;
-const MAX_REDIRECTS = 3;
+const REQUEST_TIMEOUT_MS = 4_000;
+const MAX_REDIRECTS = 2;
 
 type PublicAddress = { address: string; family: 4 | 6 };
 type PageResponse = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
@@ -101,6 +101,7 @@ const nodeHttpsRequester: PinnedRequester = (url, pinnedLookup) =>
       },
       lookup: pinnedLookup,
       timeout: REQUEST_TIMEOUT_MS,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     };
     const request = httpsRequest(url, options, (response) => {
       const chunks: Buffer[] = [];
