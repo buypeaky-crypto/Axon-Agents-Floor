@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentRegistry, SPECIALIST_COUNT, TEAM_LEADERS } from "./registry.ts";
-import { routeTask } from "./router.ts";
+import { routeTask, workSignals } from "./router.ts";
 import { mayRetryFailedWork } from "./execution-control.ts";
 
 test("identity, status, and permissions questions route directly to VelmBot", () => {
@@ -137,4 +137,39 @@ test("Code Meridian and QA Nadir carry focused engineering skill guidance", () =
   assert.ok(agentRegistry["qa-nadir"].skills.includes("independent code review"));
   assert.match(agentRegistry["qa-nadir"].systemPrompt, /correctness, readability, architecture, security, and performance/);
   assert.match(agentRegistry["qa-nadir"].systemPrompt, /Critical, Required, Optional, Nit/);
+});
+
+
+test("short keywords match standalone tokens, not substrings inside other words", () => {
+  for (const phrase of ["Prepare a decision memo.", "Plan civic projects.", "Review the decisive trade-off."]) {
+    const signals = workSignals(phrase);
+    assert.equal(signals.specialists.includes("ops-conduit"), false, phrase);
+    assert.equal(signals.specialists.includes("sales-closer"), false, phrase);
+  }
+
+  const decision = routeTask("Prepare a decision memo.");
+  assert.deepEqual(decision.selectedAgents, []);
+  assert.equal(decision.keywords.includes("ci"), false);
+});
+
+test("recognized short abbreviations and whole-word matches remain usable", () => {
+  const ci = routeTask("Fix CI.");
+  assert.ok(ci.selectedAgents.includes("ops-conduit"));
+  assert.ok(ci.keywords.includes("ci"));
+
+  const civic = routeTask("Implement a civic onboarding screen.");
+  assert.equal(civic.selectedAgents.includes("ops-conduit"), false);
+});
+
+test("multiword phrases and ordinary plurals still match specialist capabilities", () => {
+  const codeReview = routeTask("Review the code review checklist.");
+  assert.ok(codeReview.selectedAgents.includes("code-meridian"));
+
+  const signals = workSignals("CI pipeline regression tests");
+  assert.ok(signals.specialists.includes("ops-conduit"));
+  assert.ok(signals.specialists.includes("qa-nadir"));
+
+  const combined = routeTask("Fix the CI pipeline and add regression tests.");
+  assert.ok(combined.selectedAgents.includes("ops-conduit"));
+  assert.ok(combined.selectedAgents.includes("qa-nadir"));
 });
