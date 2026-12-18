@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { SPECIALIST_COUNT, agentRegistry } from "./registry.ts";
+import { applyOutcome, claim, createFleet, nextRunnable, releaseStaleLeases } from "./fleet-machine.ts";
+
+test("the registry has at least twenty distinct specialists", () => {
+  assert.ok(SPECIALIST_COUNT >= 20);
+  const ids = Object.keys(agentRegistry);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const agent of Object.values(agentRegistry)) {
+    assert.ok(agent.systemPrompt.includes("Unique mandate"));
+    assert.ok(agent.toolScopes.length > 0);
+    assert.ok(agent.systemPrompt.includes("Hard boundaries"));
+  }
+});
+
+test("VelmBot delegates through the PM to a specialist and records the report once", () => {
+  let fleet = createFleet({
+    id: "wf-1",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "Research the pricing page and write the brief",
+    now: 1_000,
+  });
+  const seen: string[] = [];
+  for (let step = 0; step < 12 && fleet.state !== "completed"; step += 1) {
+    const runnable = nextRunnable(fleet, 1_000 + step);
+    assert.ok(runnable, "expected a runnable task");
+    seen.push(runnable.role + ":" + runnable.agentId);
+    fleet = claim(fleet, runnable.id, 1_000 + step);
+    fleet = applyOutcome(fleet, runnable.id, { ok: true, result: "evidence:" + runnable.agentId }, 1_000 + step);
+  }
+  assert.equal(fleet.state, "completed");
+  assert.equal(seen[0], "chief:velmbot");
+  assert.equal(seen[1], "pm:project-manager");
+  assert.equal(seen.at(-1), "report:velmbot");
+  assert.ok(seen.some((item) => item.startsWith("specialist:research-gyre")));
+  assert.equal(nextRunnable(fleet, 9_000), null);
+  assert.equal(fleet.tasks.filter((item) => item.agentId === "research-gyre").length, 1);
+});
+
+test("a failed specialist retries once and does not create a second task", () => {
+  let fleet = createFleet({
+    id: "wf-2",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "literature",
+    now: 0,
+  });
+  const first = nextRunnable(fleet, 0)!;
+  fleet = claim(fleet, first.id, 0);
+  fleet = applyOutcome(fleet, first.id, { ok: true, result: "framed" }, 0);
+  const pm = nextRunnable(fleet, 10)!;
+  fleet = claim(fleet, pm.id, 10);
+  fleet = applyOutcome(fleet, pm.id, { ok: true, result: "planned" }, 10);
+  const specialist = nextRunnable(fleet, 20)!;
+  const before = fleet.tasks.length;
+  fleet = claim(fleet, specialist.id, 20);
+  fleet = applyOutcome(fleet, specialist.id, { ok: false, error: "tool timed out", retryable: true }, 20);
+  assert.equal(fleet.tasks.length, before);
+  assert.equal(nextRunnable(fleet, 21), null);
+  const retried = nextRunnable(fleet, 20 + 8_000);
+  assert.equal(retried?.id, specialist.id);
+  fleet = claim(fleet, retried!.id, 30_000);
+  fleet = applyOutcome(fleet, retried!.id, { ok: true, result: "recovered" }, 30_000);
+  assert.equal(fleet.tasks.find((item) => item.id === specialist.id)?.attempts, 2);
+});
+
+test("quota exhaustion pauses the workflow and does not mark it complete", () => {
+  let fleet = createFleet({
+    id: "wf-3",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "status",
+    now: 0,
+  });
+  const only = nextRunnable(fleet, 0)!;
+  fleet = claim(fleet, only.id, 0);
+  fleet = applyOutcome(fleet, only.id, { ok: false, error: "OpenRouter HTTP 429 rate limit" }, 0);
+  assert.equal(fleet.state, "blocked");
+  assert.match(fleet.pausedReason || "", /No paid model/);
+  assert.equal(nextRunnable(fleet, 10_000), null);
+});
+
+test("an expired lease returns a running task to the queue", () => {
+  let fleet = createFleet({
+    id: "wf-4",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "status",
+    now: 0,
+  });
+  const only = nextRunnable(fleet, 0)!;
+  fleet = claim(fleet, only.id, 0);
+  fleet = releaseStaleLeases(fleet, 120_000);
+  assert.equal(fleet.tasks[0].state, "queued");
+  assert.equal(nextRunnable(fleet, 120_000)?.id, only.id);
+});
