@@ -1,7 +1,7 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { request as httpsRequest, type RequestOptions } from "node:https";
-import type { LookupFunction } from "node:dns";
+
 
 const MAX_BYTES = 350_000;
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -9,7 +9,8 @@ const MAX_REDIRECTS = 3;
 
 type PublicAddress = { address: string; family: 4 | 6 };
 type PageResponse = { status: number; headers: Record<string, string | string[] | undefined>; body: string };
-type PinnedRequester = (url: URL, lookup: LookupFunction) => Promise<PageResponse>;
+type PinnedLookup = NonNullable<RequestOptions["lookup"]>;
+type PinnedRequester = (url: URL, lookup: PinnedLookup) => Promise<PageResponse>;
 
 function publicIpv4(address: string): boolean {
   const octets = address.split(".").map(Number);
@@ -54,13 +55,14 @@ async function resolvePinnedPublicAddresses(hostname: string): Promise<PublicAdd
     throw new Error("Private and local destinations are blocked.");
   }
   const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
-  if (addresses.length === 0 || !addresses.every(validPublicAddress)) {
+  const normalized = addresses.map(({ address, family }) => ({ address, family: family as 4 | 6 }));
+  if (normalized.length === 0 || !normalized.every(validPublicAddress)) {
     throw new Error("Research hostname did not resolve exclusively to public IP addresses.");
   }
-  return addresses.map(({ address, family }) => ({ address, family: family as 4 | 6 }));
+  return normalized;
 }
 
-export function createPinnedLookup(addresses: readonly PublicAddress[]): LookupFunction {
+export function createPinnedLookup(addresses: readonly PublicAddress[]): PinnedLookup {
   if (addresses.length === 0 || !addresses.every(validPublicAddress)) {
     throw new Error("A public DNS address is required.");
   }
@@ -68,7 +70,9 @@ export function createPinnedLookup(addresses: readonly PublicAddress[]): LookupF
     const requestedFamily = typeof options === "object" && options ? options.family : 0;
     const selected = addresses.find((item) => !requestedFamily || item.family === requestedFamily);
     if (!selected) {
-      callback(new Error("No pinned address matches the requested IP family."), "", 0);
+      (callback as (error: NodeJS.ErrnoException | null, address: string, family: number) => void)(
+        new Error("No pinned address matches the requested IP family."), "", 0,
+      );
       return;
     }
     if (typeof options === "object" && options && "all" in options && options.all) {
