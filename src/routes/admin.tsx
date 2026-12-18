@@ -5,6 +5,8 @@ import { SiteShell } from "@/components/site-shell";
 import { Button } from "@/components/ui/button";
 
 type HostedResearchGrant = { enabled: boolean; resources: { hosts: string[] }; updatedAt: string } | null;
+type HostedMemoryGrant = { agentId: string; agentName: string; role: string; searchEnabled: boolean; proposeEnabled: boolean };
+type HostedAgentOption = { id: string; name: string; role: string };
 
 export const Route = createFileRoute("/admin")({ component: AdminPage });
 
@@ -37,7 +39,7 @@ type Overview = {
     ownerTenantConfigured: boolean;
     ownerToolCount: number;
     ownerTools: string[];
-    hostedResearchGrant: HostedResearchGrant;
+    hostedResearchGrant: HostedResearchGrant;\n    hostedMemoryGrants: HostedMemoryGrant[];\n    hostedAgentOptions: HostedAgentOption[];
   };
   owner: { email: string };
 };
@@ -50,7 +52,7 @@ function AdminPage() {
   const [researchHosts, setResearchHosts] = useState("");
   const [researchEnabled, setResearchEnabled] = useState(false);
   const [researchSaving, setResearchSaving] = useState(false);
-  const [researchFeedback, setResearchFeedback] = useState("");
+  const [researchFeedback, setResearchFeedback] = useState("");\n  const [memoryGrantValues, setMemoryGrantValues] = useState<Record<string, { search: boolean; propose: boolean }>>({});\n  const [memorySaving, setMemorySaving] = useState(false);\n  const [memoryFeedback, setMemoryFeedback] = useState("");
 
   async function load() {
     setLoading(true);
@@ -67,6 +69,11 @@ function AdminPage() {
       setResearchHosts(payload.system.hostedResearchGrant?.resources.hosts.join("\n") ?? "");
       setResearchEnabled(payload.system.hostedResearchGrant?.enabled ?? false);
       setResearchFeedback("");
+      setMemoryGrantValues(Object.fromEntries(payload.system.hostedMemoryGrants.map((grant) => [
+        grant.agentId,
+        { search: grant.searchEnabled, propose: grant.proposeEnabled },
+      ])));
+      setMemoryFeedback("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Admin overview is unavailable.");
     } finally {
@@ -88,7 +95,7 @@ function AdminPage() {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: researchEnabled, hosts }),
+        body: JSON.stringify({ kind: "research", enabled: researchEnabled, hosts }),
       });
       const payload = await response.json() as { grant?: HostedResearchGrant; error?: string };
       if (!response.ok || !payload.grant) throw new Error(payload.error || "Research permissions could not be saved.");
@@ -101,6 +108,36 @@ function AdminPage() {
       setResearchFeedback(err instanceof Error ? err.message : "Research permissions could not be saved.");
     } finally {
       setResearchSaving(false);
+    }
+  }
+
+  async function saveMemoryAccess() {
+    if (!data) return;
+    setMemorySaving(true);
+    setMemoryFeedback("");
+    try {
+      const grants = data.system.hostedAgentOptions.map((agent) => ({
+        agentId: agent.id,
+        searchEnabled: memoryGrantValues[agent.id]?.search ?? false,
+        proposeEnabled: memoryGrantValues[agent.id]?.propose ?? false,
+      }));
+      const response = await fetch("/api/admin/overview", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "memory", grants }),
+      });
+      const payload = await response.json() as { memoryGrants?: HostedMemoryGrant[]; error?: string };
+      if (!response.ok || !payload.memoryGrants) throw new Error(payload.error || "Memory permissions could not be saved.");
+      setMemoryGrantValues(Object.fromEntries(payload.memoryGrants.map((grant) => [
+        grant.agentId,
+        { search: grant.searchEnabled, propose: grant.proposeEnabled },
+      ])));
+      setMemoryFeedback("Saved. Only the selected agents have the listed owner-memory capabilities.");
+    } catch (err) {
+      setMemoryFeedback(err instanceof Error ? err.message : "Memory permissions could not be saved.");
+    } finally {
+      setMemorySaving(false);
     }
   }
 
@@ -217,6 +254,62 @@ function AdminPage() {
                   {researchSaving ? "Saving…" : "Save research permissions"}
                 </Button>
                 <span role="status" className="text-xs text-muted-foreground">{researchFeedback || (researchEnabled ? "Grant enabled" : "Default deny · no hosted research grant enabled")}</span>
+              </div>
+            </section>
+
+            <section className="mt-6 rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <div>
+                <h2 className="font-display text-2xl font-medium">Owner memory · agent permissions</h2>
+                <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+                  Grant each specialist only the memory actions it needs. Search reads active owner-approved notes from this account only. Propose submits a note for manual owner review; it cannot change approved memory. All permissions start disabled, and customer tasks never receive these tools.
+                </p>
+              </div>
+              <div className="mt-5 grid gap-2 lg:grid-cols-2">
+                {data.system.hostedAgentOptions.map((agent) => (
+                  <div key={agent.id} className="rounded-lg border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-medium">{agent.name}</p>
+                        <p className="text-xs text-muted-foreground">{agent.role}</p>
+                      </div>
+                      <code className="text-[11px] text-muted-foreground">{agent.id}</code>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={memoryGrantValues[agent.id]?.search ?? false}
+                          disabled={memorySaving}
+                          onChange={(event) => setMemoryGrantValues((current) => ({
+                            ...current,
+                            [agent.id]: { search: event.target.checked, propose: current[agent.id]?.propose ?? false },
+                          }))}
+                          className="size-4 accent-current"
+                        />
+                        Search approved memory
+                      </label>
+                      <label className="flex items-center gap-2 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={memoryGrantValues[agent.id]?.propose ?? false}
+                          disabled={memorySaving}
+                          onChange={(event) => setMemoryGrantValues((current) => ({
+                            ...current,
+                            [agent.id]: { search: current[agent.id]?.search ?? false, propose: event.target.checked },
+                          }))}
+                          className="size-4 accent-current"
+                        />
+                        Propose memory for review
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button disabled={memorySaving} onClick={() => void saveMemoryAccess()}>
+                  {memorySaving ? "Saving…" : "Save agent memory permissions"}
+                </Button>
+                <span role="status" className="text-xs text-muted-foreground">{memoryFeedback || "Default deny · all hosted memory permissions are disabled"}</span>
               </div>
             </section>
 
