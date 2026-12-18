@@ -172,4 +172,8 @@ test("multiword phrases and ordinary plurals still match specialist capabilities
   const combined = routeTask("Fix the CI pipeline and add regression tests.");
   assert.ok(combined.selectedAgents.includes("ops-conduit"));
   assert.ok(combined.selectedAgents.includes("qa-nadir"));
+  assert.equal(combined.selectedAgents.includes("sales-closer"), false);
+
+  const salesPipeline = routeTask("Improve the sales pipeline and outbound sequence.");
+  assert.ok(salesPipeline.selectedAgents.includes("sales-closer"));
 });
