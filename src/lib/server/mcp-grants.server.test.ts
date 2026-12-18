@@ -50,6 +50,10 @@ test("hosted research grants default to deny and are scoped by user and surface"
   assert.equal(ownerPolicy.agents["research-gyre"]?.["browser.fetch_public_pages"]?.enabled, true);
   assert.deepEqual(ownerPolicy.agents["research-gyre"]?.["browser.fetch_public_pages"]?.resources?.hosts, ["docs.example.com"]);
 
+  await sql.query(
+    "insert into hosted_mcp_tool_grants (id,user_id,surface,agent_id,tool_name,enabled,resources,created_by_user_id) values ($1,$2,'customer','research-gyre','browser.fetch_public_pages',true,$3::jsonb,$2)",
+    ["customer-forbidden-row", "owner-1", JSON.stringify({ hosts: ["docs.example.com"] })],
+  );
   const customerPolicy = await loadHostedMcpPolicy(sql, "owner-1", "customer");
   const otherOwnerPolicy = await loadHostedMcpPolicy(sql, "owner-2", "owner");
   assert.deepEqual(customerPolicy.agents, {});
