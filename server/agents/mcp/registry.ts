@@ -94,7 +94,7 @@ type RuntimeOptions = {
   githubReadFile?: (tenantId: string, repository: string, path: string, ref?: string) => Promise<unknown>;
   firecrawlEnabled?: () => boolean;
   firecrawlScrape?: (url: string, allowedHosts: string[]) => Promise<unknown>;
-  audit?: (record: AuditRecord) => void | Promise<void>;
+  audit?: (record: AuditRecord) => unknown | Promise<unknown>;
 };
 
 const MAX_FILE_BYTES = 256_000;
