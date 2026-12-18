@@ -25,6 +25,7 @@ type TaskRow = {
   error: string | null;
   idempotency_key: string;
   lease_until: string | Date | null;
+  last_attempt_at?: string | Date | null;
 };
 
 function epoch(value: string | Date | null): number | null {
@@ -51,6 +52,7 @@ function taskFromRow(row: TaskRow): FleetTask {
     attempts: Number(row.attempts),
     maxAttempts: Number(row.max_attempts),
     leaseUntil: epoch(row.lease_until),
+    lastAttemptAt: epoch(row.last_attempt_at ?? null),
     result: row.result,
     error: row.error,
     idempotencyKey: row.idempotency_key,
@@ -131,7 +133,7 @@ export async function loadFleet(sql: Sql, idempotencyKey: string): Promise<Fleet
   const tasks = await sql.query<TaskRow>(
     [
       "select id,workflow_id,agent_id,role,title,instructions,state,depends_on,attempts,max_attempts,",
-      "result,error,idempotency_key,lease_until",
+      "result,error,idempotency_key,lease_until,last_attempt_at",
       "from fleet_tasks where workflow_id=$1::text",
     ].join(" "),
     [workflow.id],

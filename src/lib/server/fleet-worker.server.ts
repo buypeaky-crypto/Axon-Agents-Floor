@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "../db.ts";
 import { fleetFromObjective, loadFleet, persistFleet } from "./fleet.server.ts";
-import { nextRunnable, type FleetTask, type FleetWorkflow } from "../../../server/agents/fleet-machine.ts";
+import { type FleetTask, type FleetWorkflow } from "../../../server/agents/fleet-machine.ts";
 import {
   FLEET_ACTIVE_WORKFLOW_CAP,
   FLEET_LEASE_MS,
   FLEET_QUOTA_PAUSE_MS,
   FLEET_TASKS_PER_TICK,
 } from "../../../server/agents/fleet-schedule.ts";
-import { formatFleetReply, type FleetIntent } from "../../../server/agents/fleet-control.ts";
+import { formatFleetReply, reportReadiness, selectRunnableTask, type FleetIntent } from "../../../server/agents/fleet-control.ts";
 
 export class FleetCapacityError extends Error {
   constructor() {
@@ -113,9 +113,12 @@ async function recentWorkflows(sql: Sql, userId: string, surface: string): Promi
   return workflows;
 }
 
-async function latestWorkerRun(sql: Sql): Promise<WorkerRun | null> {
+async function latestWorkerRun(sql: Sql, outcome: string | null): Promise<WorkerRun | null> {
   const rows = await sql.query<{ started_at: string | Date; outcome: string }>(
-    "select started_at, outcome from fleet_worker_runs order by started_at desc limit 1",
+    outcome
+      ? "select started_at, outcome from fleet_worker_runs where outcome=$1::text order by started_at desc limit 1"
+      : "select started_at, outcome from fleet_worker_runs order by started_at desc limit 1",
+    outcome ? [outcome] : [],
   );
   const row = rows[0];
   if (!row) return null;
@@ -135,7 +138,8 @@ export async function fleetReplyForUser(
     intent,
     workflows: await recentWorkflows(sql, userId, surface),
     now,
-    lastRun: await latestWorkerRun(sql),
+    lastAttempt: await latestWorkerRun(sql, null),
+    lastSuccess: await latestWorkerRun(sql, "completed"),
     created,
   });
 }
@@ -185,12 +189,12 @@ export async function claimNextFleetTask(sql: Sql, now: number): Promise<{ workf
   for (const row of rows) {
     const workflow = await loadFleet(sql, row.idempotency_key);
     if (!workflow) continue;
-    const ready = nextRunnable(workflow, now);
+    const ready = selectRunnableTask(workflow, now);
     if (!ready) continue;
     const until = iso(now + FLEET_LEASE_MS);
     const claimed = await sql.query<{ id: string }>(
       [
-        "update fleet_tasks set state='running', attempts=attempts+1, lease_until=$2::timestamptz, error=null",
+        "update fleet_tasks set state='running', attempts=attempts+1, lease_until=$2::timestamptz, last_attempt_at=$3::timestamptz, error=null",
         "where id=$1::text and workflow_id=$4::text and state in ('queued','pending')",
         "and attempts < max_attempts and (lease_until is null or lease_until <= $3::timestamptz)",
         "returning id",
@@ -219,10 +223,19 @@ async function refreshWorkflow(sql: Sql, workflowId: string, now: number): Promi
   if (!state || state === "cancelled" || state === "blocked") return;
   const workflow = await loadFleet(sql, current[0].idempotency_key);
   if (!workflow) return;
-  const runnable = nextRunnable(workflow, now);
-  let next = "running";
-  if (workflow.tasks.length > 0 && workflow.tasks.every((task) => task.state === "completed")) next = "completed";
-  else if (workflow.tasks.some((task) => task.state === "failed") && !runnable) next = "failed";
+  const live = workflow.tasks.some((task) => task.state === "running" && task.leaseUntil !== null && task.leaseUntil > now);
+  const retryScheduled = workflow.tasks.some((task) => (
+    (task.state === "queued" || task.state === "pending")
+    && task.attempts > 0
+    && task.attempts < task.maxAttempts
+    && task.leaseUntil !== null
+    && task.leaseUntil > now
+  ));
+  const allDone = workflow.tasks.length > 0 && workflow.tasks.every((task) => task.state === "completed" && Boolean((task.result || "").trim()));
+  let next = "queued";
+  if (allDone) next = "completed";
+  else if (live) next = "running";
+  else if (!retryScheduled && workflow.tasks.some((task) => task.state === "failed") && !selectRunnableTask(workflow, now)) next = "failed";
   await sql.query(
     "update fleet_workflows set state=$2::text, paused_reason=case when $2::text='completed' then null else paused_reason end, updated_at=now() where id=$1::text and state not in ('cancelled','blocked')",
     [workflowId, next],
@@ -301,6 +314,15 @@ export async function runFleetTick(
     } catch (error) {
       const message = error instanceof Error ? error.message : "Worker execution failed.";
       produced = { ok: false, error: message.slice(0, 240), quota: false };
+    }
+    if (produced.ok && !produced.result.trim()) {
+      produced = { ok: false, error: "The task returned no result. It was not marked completed.", quota: false };
+    }
+    if (produced.ok && claimed.task.role === "report" && reportReadiness(claimed.workflow) !== "final") {
+      produced = {
+        ok: true,
+        result: "PROVISIONAL REPORT:\nNo QA approval is claimed. Unvalidated or failed work remains in the task record.\n" + produced.result.trim(),
+      };
     }
     const outcome = await finishClaim(
       sql,

@@ -7,7 +7,7 @@ import { listMarketplaceMemoryProposals } from "@/lib/server/market-memory.serve
 import { diagnoseInference } from "../../../server/agents/runtime-env.ts";
 import { agentRegistry } from "../../../server/agents/registry.ts";
 import { createLocalMcpToolRuntime } from "../../../server/agents/mcp/registry.ts";
-import { classifyFleetMessage } from "../../../server/agents/fleet-control.ts";
+import { classifyFleetMessage, conversationalReply } from "../../../server/agents/fleet-control.ts";
 import {
   FleetCapacityError,
   acceptFleetObjective,
@@ -222,14 +222,17 @@ export async function sendVelmBotMessage(request: Request): Promise<Response> {
       );
     }
 
-    const intent = classifyFleetMessage(message);
+    const decision = classifyFleetMessage(message);
+    const intent = decision.intent;
     const now = Date.now();
     let quota: { used: number; limit: number; remaining: number } | undefined;
     let reply: string;
     let workflowId: string | null = null;
 
-    if (intent === "work") {
-      const existingFleet = await findUserFleet(sql, user.id, surface, message);
+    if (intent === "chat" || intent === "clarify") {
+      reply = conversationalReply(message, intent);
+    } else if (intent === "work") {
+      const existingFleet = await findUserFleet(sql, user.id, surface, decision.objective);
       let created = false;
       if (!existingFleet) {
         const inference = getVelmBotInferenceStatus();
@@ -241,7 +244,7 @@ export async function sendVelmBotMessage(request: Request): Promise<Response> {
         }
         try {
           quota = await consumeDailyQuota(sql, user.id, surface);
-          const accepted = await acceptFleetObjective(sql, { userId: user.id, surface, objective: message });
+          const accepted = await acceptFleetObjective(sql, { userId: user.id, surface, objective: decision.objective });
           created = accepted.created;
           workflowId = accepted.workflow.id;
         } catch (error) {

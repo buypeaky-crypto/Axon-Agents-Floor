@@ -15,7 +15,7 @@ import {
 async function setup() {
   const db = new PGlite();
   await db.waitReady;
-  for (const name of ["0019_fleet.sql", "0020_fleet_lease.sql", "0021_fleet_worker.sql"]) {
+  for (const name of ["0019_fleet.sql", "0020_fleet_lease.sql", "0021_fleet_worker.sql", "0022_fleet_attempt_time.sql"]) {
     await db.exec(readFileSync(new URL("../../../migrations/" + name, import.meta.url), "utf8"));
   }
   const sql = (async <T = Record<string, unknown>>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]> => {
