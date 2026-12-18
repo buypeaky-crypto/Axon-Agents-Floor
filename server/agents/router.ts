@@ -16,7 +16,7 @@ const KEYWORDS: Record<string, string[]> = {
   "content-orbit": ["content","blog","article","story","copy","editorial","landing page"],
   "seo-atlas": ["seo","aeo","search","schema","google","indexing","organic","structured data"],
   "growth-pulse": ["growth","conversion","funnel","acquisition","retention","experiment","campaign"],
-  "sales-closer": ["sales","prospect","lead","outbound","icp","pipeline","discovery call"],
+  "sales-closer": ["sales","prospect","lead","outbound","icp","sales pipeline","crm pipeline","discovery call"],
   "support-sable": ["support","customer","ticket","complaint","refund","customer success","help desk"],
   "ops-kestrel": ["operations","process","workflow","sop","handoff","operating cadence","incident"],
   "finance-ledger": ["finance","budget","pricing","revenue","cash flow","unit economics","margin","invoice"],
@@ -43,6 +43,7 @@ function normalizeMatchText(value: string): string {
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^$()|[\]\\]/g, (match) => "\\" + match);
 }
+
 /** Match whole words and phrases, including a simple singular/plural form. */
 function keywordMatches(normalizedInput: string, keyword: string): boolean {
   const normalizedKeyword = normalizeMatchText(keyword);
