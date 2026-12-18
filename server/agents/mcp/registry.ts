@@ -626,7 +626,7 @@ export class TenantMcpToolRuntime {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Tool failed.";
       const denied = /not approved|not grant|blocked|outside|path|private|public HTTP|public IP/i.test(message);
-      writeAudit({
+      await writeAudit({
         event: "finished",
         status: denied ? "denied" : "error",
         durationMs: Date.now() - startedAt,
