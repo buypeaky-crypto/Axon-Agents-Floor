@@ -44,4 +44,4 @@ jobs:
         run: npm run test:ci
 
       - name: Production bundle (without database migration)
-        run: node scripts/with-app-env.mjs vite build
+        run: npm exec -- node scripts/with-app-env.mjs vite build
