@@ -22,7 +22,7 @@ if (shouldWarnAuthUnavailable(databaseConfigured, authConfigured, gateIdentityEn
   console.error(
     "[auth] DATABASE_URL is set but no authentication provider is enabled " +
       "(Better Auth and Gate identity are both disabled) — requireUserId() will " +
-      "share one dev user on a real database.",
+      "fail closed instead of using a shared dev identity.",
   );
 }
 
