@@ -319,9 +319,15 @@ export async function runFleetTick(
       produced = { ok: false, error: "The task returned no result. It was not marked completed.", quota: false };
     }
     if (produced.ok && claimed.task.role === "report" && reportReadiness(claimed.workflow) !== "final") {
+      const failed = claimed.workflow.tasks
+        .filter((item) => item.role !== "report" && (item.state === "failed" || item.state === "cancelled"))
+        .map((item) => item.agentId);
       produced = {
         ok: true,
-        result: "PROVISIONAL REPORT:\nNo QA approval is claimed. Unvalidated or failed work remains in the task record.\n" + produced.result.trim(),
+        result: "PROVISIONAL REPORT:\nNo QA approval is claimed. Failed or unvalidated: "
+          + (failed.join(", ") || "see the task record")
+          + ".\n"
+          + produced.result.trim(),
       };
     }
     const outcome = await finishClaim(

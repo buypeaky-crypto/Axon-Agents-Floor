@@ -582,12 +582,16 @@ export async function runWeightedOrchestrator(
     retryFailed,
   );
 
+  const assigned = checkpoint.routerDecision.selectedAgents;
+  const planAssignment = assigned.length > 0
+    ? `Turn the Chief of Staff brief into a delivery plan. Define scope, work packages and assignments for: ${assigned.join(", ")}. Do not add specialists who were not selected.`
+    : "Turn the Chief of Staff brief into a delivery plan. No specialist matched. Do not invent a default team. State the missing capability and the owner decision required.";
   const plan = await runLeadershipStep(
     checkpoint,
     "plan",
     agentRegistry["project-manager"],
     intake.contribution ?? "",
-    `Turn the Chief of Staff brief into a delivery plan. Define scope, work packages and assignments for: ${checkpoint.routerDecision.selectedAgents.join(", ")}. Include dependencies, acceptance criteria, assumptions, blockers, and approval gates. Do not claim work is complete.`,
+    `${planAssignment} Include dependencies, acceptance criteria, assumptions, blockers, and approval gates. Do not claim work is complete.`,
     toolRuntime,
     tenantId,
     executionGuard,

@@ -99,8 +99,17 @@ test("payment requests always include Security Assay", () => {
 test("fan-out is bounded to four specialists and leaders are separate", () => {
   const result = routeTask("Research competitors, design product, implement frontend/backend, test security, improve SEO and growth, write docs.");
   assert.ok(result.selectedAgents.length <= 4);
+  assert.ok(result.selectedAgents.length > 0);
   assert.ok(!result.selectedAgents.includes("velmbot"));
   assert.ok(!result.selectedAgents.includes("project-manager"));
+});
+
+test("an actionable request with no specialist match does not invent a default team", () => {
+  const result = routeTask("Prepare the weekly note.");
+  assert.equal(result.routeMode, "team");
+  assert.deepEqual(result.selectedAgents, []);
+  assert.match(result.reason, /no default team was assigned/i);
+  assert.equal(result.reason.includes("general-task fallback"), false);
 });
 
 test("explicit discipline can force a specialist", () => {

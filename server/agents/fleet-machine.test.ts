@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SPECIALIST_COUNT, agentRegistry } from "./registry.ts";
-import { applyOrchestratorResult, applyOutcome, claim, createFleet, leaseOutstanding, nextRunnable, releaseStaleLeases } from "./fleet-machine.ts";
+import { applyOrchestratorResult, applyOutcome, claim, createFleet, fleetEvidenceLedger, leaseOutstanding, nextRunnable, releaseStaleLeases } from "./fleet-machine.ts";
+import { fleetAssignmentText } from "./fleet-execute.ts";
 
 test("the registry has at least twenty distinct specialists", () => {
   assert.ok(SPECIALIST_COUNT >= 20);
@@ -143,6 +144,82 @@ test("orchestrator results are written onto the chief, PM, specialist, and repor
   assert.equal(recorded.tasks.find((item) => item.agentId === "research-gyre")?.result, "evidence:research-gyre");
   assert.equal(recorded.tasks.find((item) => item.role === "report")?.result, "reported");
   assert.equal(recorded.tasks.length, fleet.tasks.length);
+});
+
+test("unmatched work is planned without a default specialist team", () => {
+  const fleet = createFleet({
+    id: "wf-unmatched",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "Prepare the weekly note.",
+    now: 0,
+  });
+  assert.deepEqual(
+    fleet.tasks.map((item) => item.role + ":" + item.agentId),
+    ["chief:velmbot", "pm:project-manager", "report:velmbot"],
+  );
+  assert.deepEqual(fleet.tasks.find((item) => item.role === "report")?.dependsOn, ["wf-unmatched:pm"]);
+  assert.match(fleet.tasks.find((item) => item.role === "chief")?.instructions || "", /No specialist has been contacted/);
+  assert.match(fleet.tasks.find((item) => item.role === "pm")?.instructions || "", /No specialist matched/);
+  assert.equal(fleet.tasks.some((item) => item.agentId === "research-gyre"), false);
+});
+
+test("QA reviews persisted results after another specialist fails", () => {
+  let fleet = createFleet({
+    id: "wf-qa",
+    userId: "owner-1",
+    surface: "owner",
+    objective: "Review TypeScript API implementation and add regression tests.",
+    now: 0,
+  });
+  const qa = fleet.tasks.find((item) => item.agentId === "qa-nadir");
+  const others = fleet.tasks.filter((item) => item.role === "specialist" && item.agentId !== "qa-nadir");
+  assert.ok(qa);
+  assert.ok(others.length >= 1);
+  assert.deepEqual(qa.dependsOn, others.map((item) => item.id));
+  assert.ok(fleet.tasks.find((item) => item.role === "report")?.dependsOn.includes(qa.id));
+
+  const seen: string[] = [];
+  for (let step = 0; step < 8; step += 1) {
+    const runnable = nextRunnable(fleet, 1_000 + step);
+    assert.ok(runnable, "expected " + seen.join(","));
+    seen.push(runnable.agentId);
+    fleet = claim(fleet, runnable.id, 1_000 + step);
+    const failThis = runnable.role === "specialist" && runnable.agentId !== "qa-nadir" && !seen.includes("failed");
+    if (failThis) seen.push("failed");
+    fleet = applyOutcome(
+      fleet,
+      runnable.id,
+      failThis
+        ? { ok: false, error: "tool timed out", retryable: false }
+        : { ok: true, result: "evidence:" + runnable.agentId },
+      1_000 + step,
+    );
+    if (runnable.agentId === "qa-nadir") break;
+  }
+  assert.equal(seen.at(-1), "qa-nadir");
+  assert.ok(seen.indexOf("qa-nadir") > seen.indexOf("project-manager"));
+  const failed = fleet.tasks.find((item) => item.state === "failed");
+  assert.ok(failed);
+  const ledger = fleetEvidenceLedger(fleet, fleet.tasks.find((item) => item.role === "report")?.id);
+  assert.match(ledger, new RegExp(failed.agentId));
+  assert.match(ledger, /state=failed/);
+  assert.match(ledger, /tool timed out/);
+  const prompt = fleetAssignmentText({
+    userId: fleet.userId,
+    taskId: "report",
+    agentId: "velmbot",
+    role: "report",
+    instructions: fleet.tasks.find((item) => item.role === "report")?.instructions || "",
+    objective: fleet.objective,
+    surface: "owner",
+    prior: [],
+    ledger,
+  });
+  assert.match(prompt, /EVIDENCE LEDGER/);
+  assert.match(prompt, /did not happen/);
+  assert.match(prompt, /Do not mark missing work complete/);
+  assert.notEqual(nextRunnable(fleet, 2_000)?.agentId, "qa-nadir");
 });
 
 test("a queued task still inside its backoff is not leased again", () => {

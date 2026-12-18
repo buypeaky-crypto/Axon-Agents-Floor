@@ -54,11 +54,31 @@ export function createFleet(input: {
   const decision = routeTask(input.objective);
   const tasks: FleetTask[] = [];
   const chiefId = `${input.id}:chief`;
-  tasks.push(task(input.id, chiefId, "velmbot", "chief", "Frame the objective", input.objective, [], 0));
+  tasks.push(task(
+    input.id,
+    chiefId,
+    "velmbot",
+    "chief",
+    "Frame the objective",
+    chiefInstructions(input.objective),
+    [],
+    0,
+  ));
   if (decision.routeMode !== "direct") {
     const pmId = `${input.id}:pm`;
-    tasks.push(task(input.id, pmId, "project-manager", "pm", "Plan and assign", input.objective, [chiefId], 1));
-    const specialistIds = decision.selectedAgents.map((agentId) => {
+    const assigned = decision.selectedAgents;
+    tasks.push(task(
+      input.id,
+      pmId,
+      "project-manager",
+      "pm",
+      "Plan and assign",
+      pmInstructions(input.objective, assigned),
+      [chiefId],
+      1,
+    ));
+    const implementation = assigned.filter((agentId) => agentId !== "qa-nadir");
+    const implementationIds = implementation.map((agentId, index) => {
       const id = `${input.id}:${agentId}`;
       tasks.push(task(
         input.id,
@@ -66,21 +86,36 @@ export function createFleet(input: {
         agentId,
         "specialist",
         `Execute ${agentId}`,
-        input.objective,
+        specialistInstructions(agentId, input.objective),
         [pmId],
-        2,
+        index + 2,
       ));
       return id;
     });
+    const specialistIds = [...implementationIds];
+    if (assigned.includes("qa-nadir")) {
+      const qaId = `${input.id}:qa-nadir`;
+      tasks.push(task(
+        input.id,
+        qaId,
+        "qa-nadir",
+        "specialist",
+        "Review persisted specialist results",
+        specialistInstructions("qa-nadir", input.objective),
+        implementationIds.length > 0 ? implementationIds : [pmId],
+        implementationIds.length + 2,
+      ));
+      specialistIds.push(qaId);
+    }
     tasks.push(task(
       input.id,
       `${input.id}:report`,
       "velmbot",
       "report",
-      "Report the result",
-      input.objective,
-      specialistIds,
-      3,
+      "Report persisted results",
+      reportInstructions(input.objective),
+      specialistIds.length > 0 ? specialistIds : [pmId],
+      specialistIds.length + 3,
     ));
   }
   tasks[0].state = "queued";
@@ -96,13 +131,72 @@ export function createFleet(input: {
   };
 }
 
+function chiefInstructions(objective: string): string {
+  return [
+    "Role: VelmBot, Chief of Staff. No specialist has been contacted.",
+    "Frame the outcome, constraints, risks, and definition of done.",
+    "Do not invent specialist results, tool receipts, or a claim that work is already complete.",
+    `Objective: ${objective}`,
+  ].join("\n");
+}
+
+function pmInstructions(objective: string, assigned: string[]): string {
+  const team = assigned.length > 0
+    ? `Assigned specialists already chosen (do not add, duplicate, or rename them): ${assigned.join(", ")}.`
+    : "No specialist matched this objective. Do not invent a default team of Research Gyre, Code Meridian, or QA Nadir. State the missing capability and the owner decision required.";
+  return [
+    "Role: Northstar PM. Turn the Chief of Staff result into one plan for the assigned specialists only.",
+    team,
+    "Name the dependency, acceptance check, and blocker for each assigned specialist. Do not perform their work and do not mark it complete.",
+    `Objective: ${objective}`,
+  ].join("\n");
+}
+
+function specialistInstructions(agentId: string, objective: string): string {
+  const boundary = agentId === "qa-nadir"
+    ? "Review only persisted specialist results. Do not claim a test ran unless a tool receipt is in the context."
+    : "Execute only your own discipline. Use the Chief of Staff frame and the PM plan. Do not speak for another specialist.";
+  return [
+    `Role: ${agentId}.`,
+    boundary,
+    "Return evidence, errors, and what is still unknown. Do not claim an action that has no receipt.",
+    `Objective: ${objective}`,
+  ].join("\n");
+}
+
+function reportInstructions(objective: string): string {
+  return [
+    "Role: VelmBot final report.",
+    "Use only the evidence ledger. State what completed, what failed or is missing, and any blocker.",
+    "Do not claim QA approval unless qa-nadir has a persisted completed result.",
+    "Do not add a specialist who is absent from the ledger.",
+    `Objective: ${objective}`,
+  ].join("\n");
+}
+
+/** Persisted task records only. This is the evidence a later role is allowed to cite. */
+export function fleetEvidenceLedger(workflow: FleetWorkflow, omitTaskId?: string): string {
+  return workflow.tasks
+    .filter((item) => item.id !== omitTaskId)
+    .map((item) => {
+      const body = (item.result || "").trim()
+        ? "result=" + (item.result || "").trim().slice(0, 400)
+        : item.error
+          ? "error=" + item.error.slice(0, 200)
+          : "result=none";
+      return `${item.role}:${item.agentId} state=${item.state} attempts=${item.attempts} ${body}`;
+    })
+    .join("\n")
+    .slice(0, 3_500);
+}
+
 function task(
   workflowId: string,
   id: string,
   agentId: string,
   role: FleetTask["role"],
   title: string,
-  objective: string,
+  instructions: string,
   dependsOn: string[],
   order: number,
 ): FleetTask {
@@ -112,7 +206,7 @@ function task(
     agentId,
     role,
     title,
-    instructions: `${title}. Objective: ${objective}. Acceptance: return evidence, errors, and a completion status. Do not claim an action that has no receipt.`,
+    instructions,
     state: "pending",
     dependsOn,
     attempts: 0,
@@ -124,8 +218,14 @@ function task(
   };
 }
 
-function depsDone(workflow: FleetWorkflow, taskItem: FleetTask): boolean {
-  return taskItem.dependsOn.every((id) => workflow.tasks.find((item) => item.id === id)?.state === "completed");
+function upstreamSettled(workflow: FleetWorkflow, taskItem: FleetTask): boolean {
+  return taskItem.dependsOn.every((id) => {
+    const dependency = workflow.tasks.find((item) => item.id === id);
+    if (!dependency) return false;
+    if (dependency.state === "completed") return true;
+    const mayUseTerminalFailure = taskItem.role === "report" || taskItem.agentId === "qa-nadir";
+    return mayUseTerminalFailure && (dependency.state === "failed" || dependency.state === "cancelled");
+  });
 }
 
 export function releaseStaleLeases(workflow: FleetWorkflow, now: number): FleetWorkflow {
@@ -160,7 +260,7 @@ export function nextRunnable(workflow: FleetWorkflow, now: number): FleetTask | 
   const released = releaseStaleLeases(workflow, now);
   const ready = released.tasks.filter((item) => (
     (item.state === "queued" || item.state === "pending")
-    && depsDone(released, item)
+    && upstreamSettled(released, item)
     && (item.leaseUntil === null || item.leaseUntil <= now)
   ));
   return ready.sort((a, b) => a.idempotencyKey.localeCompare(b.idempotencyKey))[0] ?? null;

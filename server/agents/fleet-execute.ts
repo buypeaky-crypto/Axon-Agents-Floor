@@ -14,6 +14,7 @@ export type FleetTaskRun = {
   objective: string;
   surface: "owner" | "customer";
   prior: { role: string; agentId: string; result: string }[];
+  ledger?: string;
 };
 
 export type FleetTaskRunResult =
@@ -56,6 +57,25 @@ function serializeToolResult(value: unknown): string {
   } catch {
     return "{\"error\":\"Tool result could not be serialized.\"}";
   }
+}
+
+/** The assignment text sent to the free-route model. It cannot cite work outside the ledger. */
+export function fleetAssignmentText(task: FleetTaskRun): string {
+  const prior = task.prior
+    .map((item) => item.role + " (" + item.agentId + "): " + item.result.slice(0, 600))
+    .join("\n")
+    .slice(0, 2_400);
+  const ledger = (task.ledger || "").trim();
+  return [
+    task.instructions.slice(0, 1_200),
+    prior ? "COMPLETED DEPENDENCY TEXT:\n" + prior : "",
+    ledger
+      ? "EVIDENCE LEDGER (persisted records only; a worker or result that is absent did not happen):\n" + ledger.slice(0, 3_500)
+      : "",
+    task.role === "report"
+      ? "Write the owner-facing synthesis from the ledger. Do not mark missing work complete and do not claim QA approval without a completed qa-nadir result."
+      : "Return the written result for this assignment only. Do not claim another worker ran.",
+  ].filter(Boolean).join("\n\n");
 }
 
 /** Free-route model execution. A permitted Research Gyre task may make one read-only tool call. No paid fallback. */
@@ -109,15 +129,7 @@ export async function executeFleetTask(
         : "Owner boundary: private workspace. Do not invent tool receipts.",
       "The free inference route is the only model route. Do not request or imply a paid fallback.",
     ].join("\n\n");
-    const prior = task.prior
-      .map((item) => item.role + " (" + item.agentId + "): " + item.result.slice(0, 600))
-      .join("\n")
-      .slice(0, 2_400);
-    const user = [
-      task.instructions.slice(0, 1_200),
-      prior ? "COMPLETED DEPENDENCIES:\n" + prior : "",
-      "Return the written result for this assignment only.",
-    ].filter(Boolean).join("\n\n");
+    const user = fleetAssignmentText(task);
     const maxTokens = diagnosis.provider === "openrouter" ? Math.min(getOpenRouterMaxTokens(env), 2_048) : 1_400;
 
     const invoke = async (messages: ChatMessage[], attachTools: boolean): Promise<

@@ -3,6 +3,7 @@ import { getSql } from "@/lib/db";
 import { GuardError, guardRequest, recordAuthFailure } from "@/lib/server/guard.server";
 import { runFleetTick } from "@/lib/server/fleet-worker.server";
 import { executeFleetTask } from "../../../../server/agents/fleet-execute.ts";
+import { fleetEvidenceLedger } from "../../../../server/agents/fleet-machine.ts";
 import { isFleetWorkerAuthorized } from "../../../../server/agents/fleet-control.ts";
 import { FLEET_SCHEDULE_EXPRESSION } from "../../../../server/agents/fleet-schedule.ts";
 import { readRuntimeEnv, runtimeProcessEnv } from "../../../../server/agents/runtime-env.ts";
@@ -42,6 +43,7 @@ async function handleTick(request: Request): Promise<Response> {
       prior: workflow.tasks
         .filter((item) => item.state === "completed" && item.result && item.id !== task.id)
         .map((item) => ({ role: item.role, agentId: item.agentId, result: item.result || "" })),
+      ledger: fleetEvidenceLedger(workflow, task.id),
     }, sql));
     return Response.json({
       ok: true,
