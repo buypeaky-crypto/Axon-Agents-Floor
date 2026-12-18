@@ -25,6 +25,6 @@ Base commit: `718d1d3be8f531fac534e49f0d0295d6cfdccc2f`
 1. Synchronize the lockfile and pass the existing GitHub CI suite.
 2. Complete the Cloudflare SSR bundle, resolving unsupported Node-only imports without weakening tenant, auth, or MCP policy.
 3. Provision a dedicated Hyperdrive configuration for Axon's existing Neon database and bind the production secrets.
-4. Validate sign-in, session persistence, owner/customer data isolation, chat, fleet tick, scout tick, and rollback behavior on the Worker URL.
+4. Validate read-only routes, sign-in constraints, owner/customer data isolation and chat on an isolated staging database branch. Keep scheduled triggers disabled during staging.
 5. Measure CPU time and daily request/query usage against the Cloudflare Free-plan limits.
-6. Only after all gates pass, plan a controlled custom-domain cutover. Keep Vercel production intact as rollback until that cutover is verified.
+6. At the controlled production cutover, retire the Vercel schedules before adding the two matching Cloudflare Cron Triggers. Only then consider the custom-domain cutover. Keep Vercel production intact as rollback until the cutover is verified.
