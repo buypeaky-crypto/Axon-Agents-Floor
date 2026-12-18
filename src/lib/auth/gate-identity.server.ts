@@ -30,6 +30,15 @@ export function gateIdentityEnabled(): boolean {
   return env("VITE_AUTH_ENABLED") !== "false";
 }
 
+/** True when no configured authentication path can serve requests. */
+export function shouldWarnAuthUnavailable(
+  databaseConfigured: boolean,
+  betterAuthConfigured: boolean,
+  gateIdentityIsEnabled: boolean,
+): boolean {
+  return databaseConfigured && !betterAuthConfigured && !gateIdentityIsEnabled;
+}
+
 export function gateTokenAudience(): string {
   if (isWorkspacePreview()) return PREVIEW_AUDIENCE;
   return `app:${env("GROK_PROJECT_ID")}`;
