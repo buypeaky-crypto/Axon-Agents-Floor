@@ -1,6 +1,12 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "axon-agents-floor",
+  "name": "axon-agents-floor-native-staging",
+  "vars": {
+    "BETTER_AUTH_URL": "https://axon-agents-floor-native-staging.buypeaky.workers.dev",
+    "VITE_AUTH_ENABLED": "true",
+    "AXON_MODEL_PROVIDER": "openrouter",
+    "AXON_OPENROUTER_MODEL": "openrouter/free"
+  },
   "main": "src/server.ts",
   "compatibility_date": "2026-12-19",
   "compatibility_flags": ["nodejs_compat"],
