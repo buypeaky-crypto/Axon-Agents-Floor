@@ -14,7 +14,8 @@
   },
   "git": {
     "deploymentEnabled": {
-      "feat/cloudflare-workers-migration": false
+      "feat/cloudflare-workers-migration": false,
+      "main": false
     }
   }
 }
