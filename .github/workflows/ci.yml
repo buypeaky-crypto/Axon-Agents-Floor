@@ -34,6 +34,12 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
 
+      # TanStack Start generates src/routeTree.gen.ts during the Vite build.
+      # Generate it before tsc so fresh API routes are present in FileRoutesByPath.
+      # build:dev skips the database migration step in the production build script.
+      - name: Generate route tree
+        run: npm run build:dev
+
       - name: Typecheck
         run: npm run typecheck
 
