@@ -146,9 +146,18 @@ function toSummary(agent: AgentRecord): AgentSummary {
 
 async function readySql(): Promise<Sql> {
   const sql = await getSql();
-  await ensureCatalog(sql);
-  await ensureHouse(sql);
-  await maybeRunScout(sql);
+
+  // Cloudflare's Hyperdrive role is intentionally limited to application data
+  // (SELECT/INSERT/UPDATE/DELETE). The production Neon schema is provisioned
+  // ahead of deployment, so Worker reads must not run runtime DDL or catalog
+  // reseeding with this least-privilege role. Keep the legacy Node/Vercel
+  // bootstrap unchanged.
+  if (process.env.AXON_RUNTIME !== "cloudflare") {
+    await ensureCatalog(sql);
+    await ensureHouse(sql);
+    await maybeRunScout(sql);
+  }
+
   return sql;
 }
 
