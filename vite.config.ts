@@ -2,6 +2,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { cloudflare } from "@cloudflare/vite-plugin";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -174,7 +176,9 @@ function authPopupPlugin(): Plugin {
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
-export default defineConfig(({ command, isPreview }) => ({
+export default defineConfig(({ command, isPreview }) => {
+  const cloudflareTarget = process.env.AXON_TARGET === "cloudflare";
+  return ({
   server: {
     host: "0.0.0.0",
     port: 8080,
@@ -185,19 +189,48 @@ export default defineConfig(({ command, isPreview }) => ({
     port: 8081,
     strictPort: true,
   },
-  resolve: { tsconfigPaths: true },
+  resolve: {
+    tsconfigPaths: true,
+    alias: cloudflareTarget ? [
+      {
+        find: "./https-research.ts",
+        replacement: fileURLToPath(new URL("./server/agents/https-research.cloudflare.ts", import.meta.url)),
+      },
+      {
+        find: "./paypal-house.server",
+        replacement: fileURLToPath(new URL("./src/lib/server/paypal-house.cloudflare.server.ts", import.meta.url)),
+      },
+      {
+        find: "../../../server/agents/mcp/registry.ts",
+        replacement: fileURLToPath(new URL("./server/agents/mcp/registry.cloudflare.ts", import.meta.url)),
+      },
+      {
+        find: /[/\\]server[/\\]agents[/\\]https-research\.ts$/,
+        replacement: fileURLToPath(new URL("./server/agents/https-research.cloudflare.ts", import.meta.url)),
+      },
+      {
+        find: /[/\\]src[/\\]lib[/\\]server[/\\]paypal-house\.server\.ts$/,
+        replacement: fileURLToPath(new URL("./src/lib/server/paypal-house.cloudflare.server.ts", import.meta.url)),
+      },
+      {
+        find: "@electric-sql/pglite",
+        replacement: fileURLToPath(new URL("./server/agents/pglite-unavailable.cloudflare.ts", import.meta.url)),
+      },
+    ] : [],
+  },
   plugins: [
-    pgliteBootstrapPlugin(),
+    ...(cloudflareTarget ? [cloudflare({ viteEnvironment: { name: "ssr" } })] : []),
+    ...(cloudflareTarget ? [] : [pgliteBootstrapPlugin()]),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
     authPopupPlugin(),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
     appEnvPlugin(),
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
     grokPwaPlugin(),
-    paypalHousePlugin(),
+    ...(cloudflareTarget ? [] : [paypalHousePlugin()]),
     tailwindcss(),
     tanstackStart(),
-    ...(command === "build" || isPreview
+    ...((command === "build" || isPreview) && !cloudflareTarget
       ? [
           nitro({
             preset: "vercel",
@@ -210,4 +243,5 @@ export default defineConfig(({ command, isPreview }) => ({
       : []),
     viteReact(),
   ],
-}));
+  });
+});

@@ -11,5 +11,11 @@
       "path": "/api/fleet/tick",
       "requestMethod": "GET"
     }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "feat/cloudflare-workers-migration": false,
+      "main": false
+    }
   }
 }

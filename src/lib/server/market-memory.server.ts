@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Sql } from "../db.ts";
-import { HOUSE_MEMORY_NOTE_LIMIT, houseLearningEventSchema } from "../../../server/agents/memory/learning.ts";
-import { assertNoLikelySecrets, memoryProposalInputSchema, type MemoryProposalInput } from "../../../server/agents/memory/store.ts";
+import { HOUSE_MEMORY_NOTE_LIMIT, houseLearningEventSchema } from "../../../server/agents/memory/learning-schemas.ts";
+import { assertNoLikelySecrets, memoryProposalInputSchema, type MemoryProposalInput } from "../../../server/agents/memory/schemas.ts";
 import { tenantStorageKey } from "../../../server/agents/tenant.ts";
 
 type EventRow = {

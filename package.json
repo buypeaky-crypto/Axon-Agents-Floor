@@ -23,12 +23,17 @@
     "agents:run": "node --experimental-strip-types server/agents/orchestrator.ts",
     "agents:resume": "node --experimental-strip-types server/agents/orchestrator.ts --resume",
     "agents:eval": "npx promptfoo@latest eval -c server/agents/eval/pricing-research.promptfooconfig.yaml",
-    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts server/agents/browser-actions.test.ts server/agents/mcp/registry.test.ts server/agents/hosted-runtime.test.ts server/agents/execution-control.test.ts server/agents/diagnostics.test.ts server/agents/memory/store.test.ts server/agents/memory/cli.test.ts server/agents/memory/learning.test.ts server/agents/firecrawl.test.ts server/agents/specialist-review.test.ts server/agents/runtime-env.test.ts server/agents/fleet-machine.test.ts server/agents/fleet-control.test.ts src/lib/server/fleet.persistence.test.ts src/lib/server/fleet-worker.test.ts src/lib/server/scout-queue.test.ts src/lib/server/market-memory.test.ts src/lib/server/mcp-grants.server.test.ts server/agents/https-research.test.ts server/agents/hosted-tools.test.ts",
+    "test:agents": "node --experimental-strip-types --test server/agents/weighted-team.test.ts server/agents/browser-research.test.ts server/agents/browser-actions.test.ts server/agents/mcp/registry.test.ts server/agents/hosted-runtime.test.ts server/agents/execution-control.test.ts server/agents/diagnostics.test.ts server/agents/memory/store.test.ts server/agents/memory/cli.test.ts server/agents/memory/learning.test.ts server/agents/firecrawl.test.ts server/agents/specialist-review.test.ts server/agents/runtime-env.test.ts server/agents/fleet-machine.test.ts server/agents/fleet-control.test.ts src/lib/server/fleet.persistence.test.ts src/lib/server/fleet-worker.test.ts src/lib/server/scout-queue.test.ts src/lib/server/market-memory.test.ts src/lib/server/mcp-grants.server.test.ts server/agents/https-research.test.ts server/agents/hosted-tools.test.ts server/agents/https-research.cloudflare.test.ts server/agents/mcp/registry.cloudflare.test.ts",
     "agents:daemon": "node scripts/agents-daemon.mjs",
     "agents:mcp": "node --experimental-strip-types server/agents/mcp/server.ts",
     "agents:mcp:policy": "node scripts/agents-mcp-policy.mjs",
     "agents:inspect": "node --experimental-strip-types server/agents/diagnostics.ts",
-    "agents:memory": "node --experimental-strip-types server/agents/memory/cli.ts"
+    "agents:memory": "node --experimental-strip-types server/agents/memory/cli.ts",
+    "dev:cloudflare": "node scripts/with-app-env.mjs node scripts/cloudflare-vite.mjs dev",
+    "build:cloudflare": "node scripts/with-app-env.mjs node scripts/cloudflare-vite.mjs build",
+    "preview:cloudflare": "node scripts/with-app-env.mjs node scripts/cloudflare-vite.mjs preview",
+    "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy",
+    "cf-typegen": "wrangler types"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
@@ -105,6 +110,8 @@
     "prettier": "^3.4.0",
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.56.1",
-    "vite": "^8.2.0"
+    "vite": "^8.2.0",
+    "@cloudflare/vite-plugin": "1.72.3",
+    "wrangler": "4.176.0"
   }
 }
