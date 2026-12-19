@@ -12,7 +12,7 @@ if (!existsSync(configPath)) {
 }
 
 const config = JSON.parse(readFileSync(configPath, "utf8"));
-if (config.name !== "axon-agents-floor") {
+if (config.name !== "axon-agents-floor" && config.name !== "axon-agents-floor-native-staging") {
   throw new Error("Unexpected Cloudflare Worker name: " + String(config.name));
 }
 
