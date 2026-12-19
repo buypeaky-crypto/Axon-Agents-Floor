@@ -50,7 +50,9 @@ export default {
     const requestUrl = new URL(request.url);
     if (requestUrl.pathname === "/__axon_native_smoke") {
       const expected = env.AXON_NATIVE_SMOKE_TOKEN?.trim();
-      if (!expected || request.headers.get("authorization") !== `Bearer ${expected}`) {
+      const supplied = request.headers.get("authorization") === `Bearer ${expected}` ||
+        requestUrl.searchParams.get("token") === expected;
+      if (!expected || !supplied) {
         return Response.json({ error: "Not found." }, { status: 404 });
       }
       applyRuntimeEnvironment(env);
@@ -75,8 +77,17 @@ export default {
           headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
         });
       } catch (error) {
-        console.error("[axon-native-smoke] database query failed:", error);
-        return Response.json({ ok: false, error: "Database smoke query failed." }, { status: 502 });
+        const detail = error instanceof Error ? error.message : "Unknown database error.";
+        console.error("[axon-native-smoke] database query failed:", detail);
+        const safeDetail = detail
+          .replace(/postgres(?:ql)?:\\/\\/[^\\s]+/gi, "[redacted database URL]")
+          .replace(/password=[^\\s&]+/gi, "password=[redacted]")
+          .slice(0, 180);
+        return Response.json({
+          ok: false,
+          error: error instanceof Error ? error.name : "DatabaseError",
+          detail: safeDetail,
+        }, { status: 502, headers: { "Cache-Control": "no-store" } });
       }
     }
     const connectionString = env.HYPERDRIVE?.connectionString?.trim();
