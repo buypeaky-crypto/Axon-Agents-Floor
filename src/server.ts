@@ -5,6 +5,8 @@
  * the existing Neon/Better Auth integration. This keeps the Vercel/Nitro path
  * separate and unchanged.
  */
+import { withHyperdriveRequest } from "./lib/server/hyperdrive-context.server";
+
 type HyperdriveBinding = { connectionString: string };
 type WorkerEnvironment = Record<string, unknown> & {
   HYPERDRIVE: HyperdriveBinding;
@@ -26,6 +28,7 @@ function applyRuntimeEnvironment(env: WorkerEnvironment): void {
   }
   // Neon remains Axon's database; Hyperdrive is only the connection pool.
   process.env.DATABASE_URL = connectionString;
+  process.env.AXON_RUNTIME = "cloudflare";
 }
 
 async function getServer(env: WorkerEnvironment): Promise<TanStackServer> {
@@ -43,12 +46,18 @@ async function getServer(env: WorkerEnvironment): Promise<TanStackServer> {
 
 export default {
   async fetch(request: Request, env: WorkerEnvironment): Promise<Response> {
-    const server = await getServer(env);
-    return server.fetch(request);
+    const connectionString = env.HYPERDRIVE?.connectionString?.trim();
+    if (!connectionString) throw new Error("Axon Cloudflare deployment is missing its HYPERDRIVE binding.");
+    return withHyperdriveRequest(connectionString, async () => {
+      const server = await getServer(env);
+      return server.fetch(request);
+    });
   },
 
   async scheduled(event: ScheduledController, env: WorkerEnvironment): Promise<void> {
-    const server = await getServer(env);
+    const connectionString = env.HYPERDRIVE?.connectionString?.trim();
+    if (!connectionString) throw new Error("Axon Cloudflare deployment is missing its HYPERDRIVE binding.");
+    const server = await withHyperdriveRequest(connectionString, async () => getServer(env));
     let path: string;
     let secret: string | undefined;
 
@@ -72,7 +81,7 @@ export default {
       method: "GET",
       headers: { authorization: "Bearer " + secret },
     });
-    const response = await server.fetch(request);
+    const response = await withHyperdriveRequest(connectionString, async () => server.fetch(request));
     if (!response.ok) {
       console.error("[axon-cron] Worker route failed:", event.cron, response.status);
     }
