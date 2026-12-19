@@ -1,4 +1,5 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
+import { getHyperdriveClient } from "./server/hyperdrive-context.server";
 
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
@@ -89,6 +90,14 @@ function createNeonSql(): Promise<Sql> {
   globalRef.__pgSqlPromise__ ??= (async () => {
     // Regular Postgres driver: node-postgres (`pg`) — works directly with Neon's
     // pooled endpoint. One pool per process; warm serverless instances reuse it.
+    if (process.env.AXON_RUNTIME === "cloudflare") {
+      return toSql(async <T>(text: string, params: unknown[]) => {
+        const client = await getHyperdriveClient();
+        const result = await client.query(text, params);
+        return result.rows as T[];
+      });
+    }
+
     const { Pool, types } = await import("pg");
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
