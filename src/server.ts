@@ -80,7 +80,7 @@ export default {
         const detail = error instanceof Error ? error.message : "Unknown database error.";
         console.error("[axon-native-smoke] database query failed:", detail);
         const safeDetail = detail
-          .replace(/postgres(?:ql)?:\\/\\/[^\\s]+/gi, "[redacted database URL]")
+          .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[redacted database URL]")
           .replace(/password=[^\\s&]+/gi, "password=[redacted]")
           .slice(0, 180);
         return Response.json({
