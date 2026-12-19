@@ -12,6 +12,7 @@ type WorkerEnvironment = Record<string, unknown> & {
   HYPERDRIVE: HyperdriveBinding;
   CRON_SECRET?: string;
   SCOUT_SECRET?: string;
+  AXON_NATIVE_SMOKE_TOKEN?: string;
 };
 type TanStackServer = { fetch(request: Request): Promise<Response> };
 type ScheduledController = { cron: string };
@@ -46,6 +47,38 @@ async function getServer(env: WorkerEnvironment): Promise<TanStackServer> {
 
 export default {
   async fetch(request: Request, env: WorkerEnvironment): Promise<Response> {
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname === "/__axon_native_smoke") {
+      const expected = env.AXON_NATIVE_SMOKE_TOKEN?.trim();
+      if (!expected || request.headers.get("authorization") !== `Bearer ${expected}`) {
+        return Response.json({ error: "Not found." }, { status: 404 });
+      }
+      applyRuntimeEnvironment(env);
+      const connectionString = env.HYPERDRIVE?.connectionString?.trim();
+      if (!connectionString) {
+        return Response.json({ error: "Hyperdrive binding unavailable." }, { status: 503 });
+      }
+      try {
+        const result = await withHyperdriveRequest(connectionString, async () => {
+          const { getSql } = await import("./lib/db");
+          const sql = await getSql();
+          return sql.query<{
+            role: string;
+            database: string;
+            public_tables: number;
+            agent_count: number;
+          }>(
+            "select current_user as role, current_database() as database, (select count(*)::int from pg_tables where schemaname='public') as public_tables, (select count(*)::int from agents) as agent_count",
+          );
+        });
+        return Response.json({ ok: true, database: result[0] }, {
+          headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      } catch (error) {
+        console.error("[axon-native-smoke] database query failed:", error);
+        return Response.json({ ok: false, error: "Database smoke query failed." }, { status: 502 });
+      }
+    }
     const connectionString = env.HYPERDRIVE?.connectionString?.trim();
     if (!connectionString) throw new Error("Axon Cloudflare deployment is missing its HYPERDRIVE binding.");
     return withHyperdriveRequest(connectionString, async () => {
